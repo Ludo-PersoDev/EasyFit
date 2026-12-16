@@ -847,12 +847,7 @@ const fetchSingleAiSuggestion = async (item) => {
       .gte('created_at', fourWeeksAgo.toISOString())
       .order('created_at', { ascending: true })
 
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-    if (!apiKey) return
-
-    // Utilisation d'un modèle flash standard stable pour l'API
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`
-    
+    // Appel à Gemini via l'Edge Function (la clé API reste côté serveur)
     const prompt = `
       Tu es un coach sportif expert. Analyse l'historique des 4 dernières semaines pour CET EXERCICE UNIQUEMENT (${item.exercise_name}).
       Détermine s'il s'agit d'une progression ou d'une contre-performance, et propose la meilleure surcharge progressive (par le poids ou les répétitions).
@@ -864,21 +859,18 @@ const fetchSingleAiSuggestion = async (item) => {
       { "weight": 62.5, "reps": 10, "text": "Analyse de tes perfs : passe à 62.5kg ou valide tes 10 reps." }
     `
 
-    const aiRes = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { response_mime_type: "application/json" }
-      })
+    const { data: aiData, error: aiError } = await supabase.functions.invoke('gemini', {
+      body: { prompt }
     })
 
-    if (aiRes.status === 429) {
-      alert("Quota Gemini atteint (429). Patiente quelques secondes.")
+    if (aiError) {
+      if (aiError.context?.status === 429) {
+        alert("Quota Gemini atteint (429). Patiente quelques secondes.")
+      } else {
+        console.error("Erreur appel IA :", aiError)
+      }
       return
     }
-
-    const aiData = await aiRes.json()
 
     if (aiData.candidates && aiData.candidates[0]) {
       let rawText = aiData.candidates[0].content.parts[0].text.trim()

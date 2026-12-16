@@ -143,11 +143,7 @@ const generateAndSaveWorkouts = async () => {
       .from('exercises')
       .select('id, name, muscle_group, equipment')
 
-    // 4. Appel à l'API Gemini (Modèle 3.5 Flash)
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-    if (!apiKey) throw new Error("Clé API Gemini introuvable dans les variables d'environnement.")
-
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`
+    // 4. Appel à Gemini via l'Edge Function (la clé API reste côté serveur)
 
     const prompt = `
       Tu es un coach sportif expert. Génère un programme d'entraînement complet sous forme de tableau JSON strict.
@@ -197,18 +193,10 @@ const generateAndSaveWorkouts = async () => {
       ]
     `
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          response_mime_type: "application/json"
-        }
-      })
+    const { data: result, error: aiError } = await supabase.functions.invoke('gemini', {
+      body: { prompt }
     })
-
-    const result = await response.json()
+    if (aiError) throw new Error("Erreur lors de l'appel à l'IA.")
 
     if (!result.candidates || !result.candidates[0]) {
       throw new Error("Erreur lors de la réponse de l'IA.")
