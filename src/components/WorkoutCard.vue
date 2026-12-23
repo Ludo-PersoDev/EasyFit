@@ -7,6 +7,17 @@
         aria-hidden="true"
       >{{ position }}</span>
       <h4 class="flex-1 min-w-0 text-lg font-semibold leading-tight break-words">{{ workout.title }}</h4>
+      <button
+        v-if="workout.workout_exercises?.length"
+        type="button"
+        @click="showGuide = true"
+        :aria-label="`Comment faire les exercices de ${workout.title}`"
+        title="Comment faire ces exercices"
+        class="btn-icon -mr-2"
+        :class="iconClass"
+      >
+        <AppIcon name="info" />
+      </button>
     </div>
 
     <ExerciseSummary :exercises="workout.workout_exercises" />
@@ -23,13 +34,16 @@
         <AppIcon name="trash" />
       </button>
     </div>
+
+    <SessionGuide v-if="showGuide" :title="workout.title" :exercises="workout.workout_exercises" @close="showGuide = false" />
   </article>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import ExerciseSummary from './ExerciseSummary.vue'
+import SessionGuide from './SessionGuide.vue'
 
 const props = defineProps({
   workout: { type: Object, required: true },
@@ -38,6 +52,8 @@ const props = defineProps({
 })
 
 defineEmits(['delete', 'schedule'])
+
+const showGuide = ref(false)
 
 const inProgram = computed(() => props.position !== null)
 const iconClass = computed(() => inProgram.value ? 'hover:bg-white/15 text-white' : 'hover:bg-brand-muted text-brand')
