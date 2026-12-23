@@ -4,14 +4,14 @@
 
       <h1 class="text-[32px] sm:text-4xl font-semibold tracking-tight leading-tight">Progrès</h1>
 
-      <!-- Vue par exercice ou par séance -->
-      <div class="grid grid-cols-2 p-1 rounded-full bg-brand-soft">
+      <!-- Vue par exercice, par séance ou par programme -->
+      <div class="flex p-1 rounded-full bg-brand-soft">
         <button
-          v-for="mode in [{ id: 'exercise', label: 'Par exercice' }, { id: 'workout', label: 'Par séance' }]"
+          v-for="mode in MODES"
           :key="mode.id"
           @click="filterMode = mode.id; resetSelection()"
           :aria-pressed="filterMode === mode.id"
-          class="min-h-[48px] rounded-full font-semibold transition"
+          class="flex-auto min-h-[48px] px-1 rounded-full whitespace-nowrap text-[15px] sm:text-base font-semibold transition"
           :class="filterMode === mode.id ? 'bg-brand text-white' : 'text-brand'"
         >
           {{ mode.label }}
@@ -19,7 +19,7 @@
       </div>
 
       <div>
-        <label for="progress-target" class="label">{{ filterMode === 'exercise' ? 'Exercice' : 'Séance' }}</label>
+        <label for="progress-target" class="label">{{ MODES.find(mode => mode.id === filterMode).target }}</label>
         <select id="progress-target" v-model="selectedTarget" @change="fetchHistory" class="field">
           <option value="" disabled>Choisir dans la liste</option>
           <option v-for="item in targetList" :key="item.id" :value="item.id">
@@ -31,7 +31,7 @@
       <div v-if="!selectedTarget" class="py-12 px-6 rounded-[30px] bg-brand-soft text-center">
         <AppIcon name="chart" class="!w-16 !h-16 mx-auto text-brand" />
         <p class="mt-3 text-xl font-semibold">Pas encore de progrès à afficher</p>
-        <p class="mt-1 text-ink-soft">Termine une séance pour voir ta courbe apparaître ici.</p>
+        <p class="mt-1 text-ink-soft">{{ filterMode === 'program' ? "Termine une séance d'un programme pour voir sa courbe apparaître ici." : 'Termine une séance pour voir ta courbe apparaître ici.' }}</p>
       </div>
 
       <!-- Record et courbe -->
@@ -54,7 +54,7 @@
             <span
               v-for="(pt, idx) in chartPoints"
               :key="idx"
-              :title="`${formatDate(pt.date)} : ${pt.val} ${record.unit}`"
+              :title="`${filterMode === 'program' ? 'Semaine du ' : ''}${formatDate(pt.date)} : ${pt.val} ${record.unit}`"
               class="absolute w-4 h-4 -ml-2 -mt-2 rounded-full bg-brand border-[3px] border-mint"
               :style="{ left: `${pt.x / 5}%`, top: `${pt.y / 1.6}%` }"
             ></span>
@@ -77,6 +77,7 @@
           <article v-for="session in historyData" :key="session.groupKey" class="rounded-3xl bg-brand-soft">
             <button @click="session.expanded = !session.expanded" :aria-expanded="session.expanded" class="w-full flex items-center gap-3 p-4 pl-5 text-left rounded-3xl">
               <span class="flex-1 min-w-0">
+                <span v-if="filterMode === 'program'" class="block font-medium text-brand">{{ session.title }}</span>
                 <span class="block text-lg font-semibold leading-tight">{{ sessionSummary(session) }}</span>
                 <span class="block text-ink-soft first-letter:uppercase">{{ formatDate(session.date) }}</span>
               </span>
@@ -84,7 +85,7 @@
                 v-if="session.evolution != null"
                 class="shrink-0 px-3 py-1 rounded-full font-semibold"
                 :class="session.evolution >= 0 ? 'bg-mint text-ink' : 'bg-white text-red-700'"
-                title="Évolution par rapport à la séance précédente"
+                :title="filterMode === 'program' ? 'Évolution par rapport à la même séance, la fois précédente' : 'Évolution par rapport à la séance précédente'"
               >
                 {{ session.evolution >= 0 ? '+' : '' }}{{ session.evolution }} %
               </span>
@@ -185,9 +186,16 @@ import { supabase } from '../lib/supabase'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { averageSpeed, distanceKm, formatPace } from '../lib/gps'
+import { programIdOf, programsWithHistory, weeklyTotals } from '../lib/programs'
 
 // Distingue, dans la liste, une séance supprimée (titre) d'un modèle existant (id)
 const DELETED_PREFIX = 'deleted:'
+
+const MODES = [
+  { id: 'exercise', label: 'Par exercice', target: 'Exercice' },
+  { id: 'workout', label: 'Par séance', target: 'Séance' },
+  { id: 'program', label: 'Par programme', target: 'Programme' }
+]
 
 const filterMode = ref('exercise')
 const targetList = ref([])
@@ -315,9 +323,11 @@ const closeMapModal = () => {
 const resetSelection = () => {
   selectedTarget.value = ''
   historyData.value = []
+  targetList.value = []
   fetchTargetList()
 }
 
+// Chaque résultat est ignoré si l'utilisateur a changé d'onglet pendant le chargement
 const fetchTargetList = async () => {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
@@ -328,11 +338,28 @@ const fetchTargetList = async () => {
       .select('exercise_name')
       .eq('user_id', user.id)
 
-    if (!error && data) {
+    if (!error && data && filterMode.value === 'exercise') {
       const unique = [...new Set(data.map(item => item.exercise_name))]
       targetList.value = unique.map(name => ({ id: name, name }))
       if (unique.length > 0) {
         selectedTarget.value = unique[0]
+        fetchHistory()
+      }
+    }
+  } else if (filterMode.value === 'program') {
+    const [programsResult, schedsResult] = await Promise.all([
+      supabase.from('programs').select('id, title').eq('user_id', user.id),
+      supabase
+        .from('scheduled_workouts')
+        .select('scheduled_date, program_id, program_title, workouts ( program_id )')
+        .eq('user_id', user.id)
+        .eq('status', 'completed')
+    ])
+
+    if (!programsResult.error && !schedsResult.error && filterMode.value === 'program') {
+      targetList.value = programsWithHistory(programsResult.data, schedsResult.data)
+      if (targetList.value.length > 0) {
+        selectedTarget.value = targetList.value[0].id
         fetchHistory()
       }
     }
@@ -350,7 +377,7 @@ const fetchTargetList = async () => {
       .eq('user_id', user.id)
       .eq('status', 'completed')
 
-    if (!error && data) {
+    if (!error && data && filterMode.value === 'workout') {
       const map = new Map()
       data.forEach(item => {
         if (item.workouts) {
@@ -383,7 +410,9 @@ const fetchHistory = async () => {
       *,
       scheduled_workouts (
         scheduled_date,
-        workout_id
+        workout_id,
+        workout_title,
+        workouts ( title )
       )
     `)
     .eq('user_id', user.id)
@@ -392,12 +421,21 @@ const fetchHistory = async () => {
     query = query.eq('exercise_name', selectedTarget.value)
   } else {
     const target = selectedTarget.value
-    const schedsQuery = supabase.from('scheduled_workouts').select('id').eq('user_id', user.id)
-    const { data: scheds } = await (target.startsWith(DELETED_PREFIX)
-      ? schedsQuery.is('workout_id', null).eq('workout_title', target.slice(DELETED_PREFIX.length))
-      : schedsQuery.eq('workout_id', target))
+    let schedIds = []
+    if (filterMode.value === 'program') {
+      const { data: scheds } = await supabase
+        .from('scheduled_workouts')
+        .select('id, program_id, workouts ( program_id )')
+        .eq('user_id', user.id)
+      schedIds = (scheds || []).filter(s => programIdOf(s) === target).map(s => s.id)
+    } else {
+      const schedsQuery = supabase.from('scheduled_workouts').select('id').eq('user_id', user.id)
+      const { data: scheds } = await (target.startsWith(DELETED_PREFIX)
+        ? schedsQuery.is('workout_id', null).eq('workout_title', target.slice(DELETED_PREFIX.length))
+        : schedsQuery.eq('workout_id', target))
+      schedIds = (scheds || []).map(s => s.id)
+    }
 
-    const schedIds = scheds ? scheds.map(s => s.id) : []
     if (schedIds.length === 0) {
       historyData.value = []
       loadingHistory.value = false
@@ -419,6 +457,8 @@ const fetchHistory = async () => {
         grouped[groupKey] = {
           groupKey,
           date,
+          title: log.scheduled_workouts?.workouts?.title || log.scheduled_workouts?.workout_title || 'Séance',
+          workoutKey: log.scheduled_workouts?.workout_id || log.scheduled_workouts?.workout_title,
           sets: [],
           cardioBlocks: [],
           maxWeight: 0,
@@ -467,7 +507,10 @@ const fetchHistory = async () => {
 
     for (let i = 0; i < sortedSessions.length; i++) {
       const current = sortedSessions[i]
-      const previous = sortedSessions[i + 1]
+      // Dans un programme, une séance se compare à la même séance, pas à la précédente
+      const previous = filterMode.value === 'program'
+        ? sortedSessions.slice(i + 1).find(s => s.workoutKey === current.workoutKey)
+        : sortedSessions[i + 1]
 
       if (previous) {
         if (filterMode.value === 'exercise') {
@@ -482,7 +525,7 @@ const fetchHistory = async () => {
             const diff = current.max1RM - previous.max1RM
             current.evolution = Math.round((diff / previous.max1RM) * 100 * 10) / 10
           }
-        } else if (filterMode.value === 'workout' && previous.totalVolume > 0 && !current.isPureCardio && !previous.isPureCardio) {
+        } else if (previous.totalVolume > 0 && !current.isPureCardio && !previous.isPureCardio) {
           const diff = current.totalVolume - previous.totalVolume
           current.evolution = Math.round((diff / previous.totalVolume) * 100 * 10) / 10
         }
@@ -518,7 +561,9 @@ const maxCardioDistance = computed(() => {
 })
 
 const isCardioGlobalSession = computed(() => {
-  if (filterMode.value !== 'workout' || historyData.value.length === 0) return false
+  if (filterMode.value === 'exercise' || historyData.value.length === 0) return false
+  // Un programme mixte se mesure en tonnage, un programme de course en distance
+  if (filterMode.value === 'program') return historyData.value.every(s => s.isPureCardio)
   return historyData.value[0].isPureCardio
 })
 
@@ -540,14 +585,23 @@ const maxCardioGlobalDistance = computed(() => {
   return Number(max).toFixed(3)
 })
 
+const programWeeks = computed(() => {
+  if (filterMode.value !== 'program') return []
+  return weeklyTotals(historyData.value, s => Number(isCardioGlobalSession.value ? s.distance_km : s.totalVolume) || 0)
+})
+
 // --- LOGIQUE DU GRAPHIQUE SVG ---
 const chartComputedData = computed(() => {
   if (!historyData.value || historyData.value.length === 0) return { points: [], minDate: '', maxDate: '' }
 
-  // On trie par ordre chronologique croissant (du plus ancien au plus récent) pour le graphique
-  const chronological = [...historyData.value].sort((a, b) => new Date(a.date) - new Date(b.date))
-  
+  // Un point par semaine pour un programme, un point par séance sinon,
+  // par ordre chronologique croissant (du plus ancien au plus récent)
+  const chronological = filterMode.value === 'program'
+    ? programWeeks.value
+    : [...historyData.value].sort((a, b) => new Date(a.date) - new Date(b.date))
+
   const values = chronological.map(session => {
+    if (filterMode.value === 'program') return session.val
     if (filterMode.value === 'exercise') {
       return isCardioExercise.value ? (Number(session.distance_km) || 0) : (session.max1RM || 0)
     } else {
@@ -601,6 +655,12 @@ const record = computed(() => {
     return isCardioExercise.value
       ? { label: 'Distance maximale', value: maxCardioDistance.value, unit: 'km' }
       : { label: 'Charge maximale estimée (1RM)', value: estimated1RM.value, unit: 'kg' }
+  }
+  if (filterMode.value === 'program') {
+    const best = Math.max(0, ...programWeeks.value.map(week => week.val))
+    return isCardioGlobalSession.value
+      ? { label: 'Meilleure semaine, distance', value: best, unit: 'km' }
+      : { label: 'Meilleure semaine, tonnage', value: best, unit: 'kg' }
   }
   return isCardioGlobalSession.value
     ? { label: 'Distance maximale', value: maxCardioGlobalDistance.value, unit: 'km' }

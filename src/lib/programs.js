@@ -97,3 +97,48 @@ export async function deleteProgram(programId, { withWorkouts = false } = {}) {
   }
   return supabase.from('programs').delete().eq('id', programId)
 }
+
+/**
+ * Programme d'une séance planifiée (ligne scheduled_workouts, avec workouts.program_id),
+ * ou null. `program_id` n'est rempli sur la ligne que si la séance ou le programme
+ * a été supprimé depuis.
+ */
+export function programIdOf(scheduled) {
+  return scheduled.program_id ?? scheduled.workouts?.program_id ?? null
+}
+
+/**
+ * Programmes qui ont au moins une séance réalisée, le plus récent d'abord.
+ * Les programmes supprimés gardent leur titre, suivi de « (supprimé) ».
+ */
+export function programsWithHistory(programs, scheduled) {
+  const live = new Map(programs.map((program) => [program.id, program.title]))
+  const found = new Map()
+  const byDateDesc = [...scheduled].sort((a, b) => b.scheduled_date.localeCompare(a.scheduled_date))
+  for (const item of byDateDesc) {
+    const id = programIdOf(item)
+    if (!id || found.has(id)) continue
+    const name = live.get(id) ?? (item.program_title && `${item.program_title} (supprimé)`)
+    if (name) found.set(id, name)
+  }
+  return Array.from(found, ([id, name]) => ({ id, name }))
+}
+
+// Lundi de la semaine d'une date AAAA-MM-JJ, au même format.
+function mondayOf(dateStr) {
+  const date = new Date(`${dateStr}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7))
+  return date.toISOString().slice(0, 10)
+}
+
+// Additionne valueOf(session) par semaine, de la plus ancienne à la plus récente.
+export function weeklyTotals(sessions, valueOf) {
+  const weeks = new Map()
+  for (const session of sessions) {
+    const date = mondayOf(session.date)
+    weeks.set(date, (weeks.get(date) || 0) + valueOf(session))
+  }
+  return Array.from(weeks, ([date, total]) => ({ date, val: Number(total.toFixed(3)) })).sort((a, b) =>
+    a.date.localeCompare(b.date),
+  )
+}
