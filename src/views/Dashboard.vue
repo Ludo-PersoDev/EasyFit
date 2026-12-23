@@ -274,6 +274,8 @@
                   {{ item.isLoadingAi ? 'Analyse en cours...' : 'Demander conseil au coach' }}
                 </button>
 
+                <p v-if="item.startingNote" class="px-3 pt-1 text-ink-soft">{{ item.startingNote }}</p>
+
                 <div class="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_48px] gap-2 px-3 pt-1 text-sm text-ink-soft text-center" aria-hidden="true">
                   <span></span><span>Poids (kg)</span><span>Répétitions</span><span></span>
                 </div>
@@ -323,7 +325,7 @@ import MoveSession from '../components/MoveSession.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
-import { fetchMaxLoads } from '../lib/coach/maxLoads'
+import { fetchLoads } from '../lib/coach/loads'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
 import { intervalSteps } from '../lib/intervals'
 import { removable } from '../lib/planning'
@@ -925,7 +927,7 @@ const openExecutionModal = async (scheduledId) => {
 
     const { data: scheduledData, error: schedError } = await supabase
       .from('scheduled_workouts')
-      .select('workout_id, workouts(training_location)')
+      .select('workout_id, workouts(training_location, programs(questionnaire))')
       .eq('id', scheduledId)
       .single()
 
@@ -1023,11 +1025,18 @@ const openExecutionModal = async (scheduledId) => {
             }
           }
 
-          const maxLoads = user ? await fetchMaxLoads(user.id, exerciseNames, scheduledData.workouts?.training_location) : {}
+          const loads = user
+            ? await fetchLoads({
+                userId: user.id,
+                exercises: exercisesData.filter(ex => exerciseNames.includes(ex.exercise_name)),
+                location: scheduledData.workouts?.training_location,
+                activity: scheduledData.workouts?.programs?.questionnaire?.activity
+              })
+            : {}
 
           const parsedExercises = exercisesData.map((ex) => {
             // Charge max disponible à la maison : plafonne la suggestion et les séries préremplies
-            const maxWeight = maxLoads[ex.exercise_name] ?? null
+            const maxWeight = loads[ex.exercise_name]?.max ?? null
             const capWeight = (kg) => {
               if (!(kg > 0)) return null
               return maxWeight === null ? Number(kg) : Math.min(Number(kg), maxWeight)
@@ -1035,6 +1044,7 @@ const openExecutionModal = async (scheduledId) => {
             const isCardio = Boolean(ex.is_cardio || (ex.duration_minutes !== null && ex.duration_minutes > 0))
             let setsArray = []
             let aiRecommendation = null
+            let startingNote = ''
 
             if (!isCardio) {
               const cleanExName = ex.exercise_name ? ex.exercise_name.trim().toLowerCase() : ""
@@ -1069,10 +1079,16 @@ const openExecutionModal = async (scheduledId) => {
                   }
                 }
 
+                // Ni historique ni poids programmé : poids de départ estimé, à ajuster
+                const start = ex.weight > 0 ? null : loads[ex.exercise_name]?.start
+                if (start) {
+                  startingNote = `Poids de départ estimé : ${start.weight} kg${start.unit}. Ajuste-le pour garder 2 répétitions en réserve.`
+                }
+
                 const totalSets = (ex.sets !== null && ex.sets !== undefined) ? Number(ex.sets) : 3
                 for (let i = 0; i < totalSets; i++) {
                   setsArray.push({
-                    weight: capWeight(ex.weight),
+                    weight: start ? start.weight : capWeight(ex.weight),
                     reps: ex.reps || 10,
                     completed: false
                   })
@@ -1088,6 +1104,7 @@ const openExecutionModal = async (scheduledId) => {
               exercise_name: ex.exercise_name,
               targetReps: ex.reps || 10,
               maxWeight,
+              startingNote,
               // 0 signifie « pas de repos » (étapes de cardio, étirements)
               defaultRest: ex.rest_seconds == null ? (isCardio ? 0 : 90) : Number(ex.rest_seconds),
               is_cardio: isCardio,
