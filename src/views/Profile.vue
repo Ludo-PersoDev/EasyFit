@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-dvh">
-    <header class="bg-brand text-white rounded-b-[32px] px-4 pt-7 pb-8 sm:px-8">
-      <div class="max-w-3xl mx-auto">
+    <header class="bg-brand text-white rounded-b-[32px] pt-7 pb-8">
+      <div class="max-w-3xl mx-auto px-4 sm:px-8">
         <h1 class="text-[32px] sm:text-4xl font-semibold tracking-tight leading-tight">{{ form.firstName || 'Mon profil' }}</h1>
         <p class="mt-1 text-brand-muted">Ces informations servent à adapter tes programmes.</p>
       </div>

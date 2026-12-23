@@ -2,19 +2,7 @@
   <div class="min-h-dvh bg-brand flex flex-col lg:flex-row">
     <!-- Champ de couleur avec l'anneau du logo -->
     <div class="flex-1 flex flex-col items-center justify-center gap-4 px-6 py-8 text-white">
-      <svg viewBox="0 0 300 300" class="w-48 lg:w-96" aria-hidden="true">
-        <g fill="none" stroke-width="24" stroke-linecap="round">
-          <path d="M169.1 29.5A122 122 0 0 1 263.9 193.7" stroke="#34d399" />
-          <path d="M244.8 226.8A122 122 0 0 1 55.2 226.8" stroke="#6d64e0" />
-          <path d="M36.1 193.7A122 122 0 0 1 130.9 29.5" stroke="#6d64e0" />
-        </g>
-        <path d="M75 150h22l18-34 20 74 20-62 18 44 14-22h38" fill="none" stroke="#34d399" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
-        <rect x="92" y="138" width="116" height="24" fill="#fff" />
-        <rect x="82" y="116" width="20" height="68" rx="6" fill="#c7d2fe" />
-        <rect x="198" y="116" width="20" height="68" rx="6" fill="#c7d2fe" />
-        <rect x="68" y="128" width="11" height="44" rx="4" fill="#fff" />
-        <rect x="221" y="128" width="11" height="44" rx="4" fill="#fff" />
-      </svg>
+      <WeekRing :done="1" :total="3" class="w-48 lg:w-96" aria-hidden="true" />
       <p class="text-4xl lg:text-5xl font-semibold tracking-tight">EasyFit</p>
     </div>
 
@@ -45,6 +33,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 
 const router = useRouter()

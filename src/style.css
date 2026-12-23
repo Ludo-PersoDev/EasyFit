@@ -7,6 +7,14 @@
     @apply bg-white text-ink font-sans antialiased;
   }
 
+  /* Sans les flèches, les nombres restent centrés */
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button {
+    appearance: none;
+  }
+
   :focus-visible {
     @apply outline-none ring-4 ring-brand-light/50;
   }

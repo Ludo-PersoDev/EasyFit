@@ -1,347 +1,186 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-4 sm:p-8 flex flex-col items-center">
-    <div class="w-full max-w-3xl space-y-6">
-      
-      <!-- En-tête -->
-      <div class="flex justify-between items-center bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
-        <div>
-          <h2 class="text-xl font-bold text-gray-800">📈 Suivi des Performances & Progrès</h2>
-          <p class="text-xs text-gray-500 mt-0.5">Analysez vos records, votre tonnage et vos sessions cardio.</p>
-        </div>
-        <router-link to="/dashboard" class="text-xs font-bold text-gray-500 hover:text-gray-700 px-3 py-2 bg-gray-100 rounded-xl transition">
-          ← Tableau de bord
-        </router-link>
+  <div class="min-h-dvh px-4 pt-6 sm:px-8 sm:pt-10">
+    <div class="w-full max-w-3xl mx-auto space-y-5">
+
+      <h1 class="text-[32px] sm:text-4xl font-semibold tracking-tight leading-tight">Progrès</h1>
+
+      <!-- Vue par exercice ou par séance -->
+      <div class="grid grid-cols-2 p-1 rounded-full bg-brand-soft">
+        <button
+          v-for="mode in [{ id: 'exercise', label: 'Par exercice' }, { id: 'workout', label: 'Par séance' }]"
+          :key="mode.id"
+          @click="filterMode = mode.id; resetSelection()"
+          :aria-pressed="filterMode === mode.id"
+          class="min-h-[48px] rounded-full font-semibold transition"
+          :class="filterMode === mode.id ? 'bg-brand text-white' : 'text-brand'"
+        >
+          {{ mode.label }}
+        </button>
       </div>
 
-      <!-- Filtres de vue (Par Exercice ou Par Séance) -->
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 space-y-4">
-        <div class="flex gap-2 border-b pb-3">
-          <button 
-            @click="filterMode = 'exercise'; resetSelection()"
-            :class="filterMode === 'exercise' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
-            class="flex-1 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
-          >
-            🔍 Par Exercice
-          </button>
-          <button 
-            @click="filterMode = 'workout'; resetSelection()"
-            :class="filterMode === 'workout' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
-            class="flex-1 py-2 rounded-xl text-xs font-bold transition cursor-pointer"
-          >
-            📋 Par Séance globale
-          </button>
-        </div>
-
-        <!-- Sélection de la cible -->
-        <div>
-          <label class="text-xs text-gray-500 font-bold uppercase block mb-1.5">
-            {{ filterMode === 'exercise' ? 'Sélectionner un exercice' : 'Sélectionner une séance' }}
-          </label>
-          <select 
-            v-model="selectedTarget" 
-            @change="fetchHistory"
-            class="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl text-sm font-bold text-gray-700 outline-none focus:border-indigo-500"
-          >
-            <option value="" disabled>-- Choisir dans la liste --</option>
-            <option v-for="item in targetList" :key="item.id" :value="item.id">
-              {{ item.name }}
-            </option>
-          </select>
-        </div>
+      <div>
+        <label for="progress-target" class="label">{{ filterMode === 'exercise' ? 'Exercice' : 'Séance' }}</label>
+        <select id="progress-target" v-model="selectedTarget" @change="fetchHistory" class="field">
+          <option value="" disabled>Choisir dans la liste</option>
+          <option v-for="item in targetList" :key="item.id" :value="item.id">
+            {{ item.name }}
+          </option>
+        </select>
       </div>
 
-      <!-- Indicateurs clés dynamiques -->
-      <div v-if="selectedTarget && historyData.length > 0" class="grid grid-cols-2 gap-4">
-        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-col justify-center">
-          <span class="text-[10px] uppercase font-bold text-gray-400">
-            {{ filterMode === 'exercise' ? (isCardioExercise ? '📍 Distance Max' : '🏆 1RM Estimé (Max)') : (isCardioGlobalSession ? '🗺️ Distance Max (Séance)' : '🏋️‍♂️ Tonnage Max (Séance)') }}
-          </span>
-          <span class="text-2xl font-extrabold text-indigo-600 mt-1">
-            {{ filterMode === 'exercise' ? (isCardioExercise ? maxCardioDistance + ' km' : estimated1RM + ' kg') : (isCardioGlobalSession ? maxCardioGlobalDistance + ' km' : maxVolumeGlobal + ' kg') }}
-          </span>
-        </div>
-        <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 flex flex-col justify-center">
-          <span class="text-[10px] uppercase font-bold text-gray-400">📊 Séances enregistrées</span>
-          <span class="text-2xl font-extrabold text-gray-800 mt-1">{{ historyData.length }}</span>
-        </div>
+      <div v-if="!selectedTarget" class="py-12 px-6 rounded-[30px] bg-brand-soft text-center">
+        <AppIcon name="chart" class="!w-16 !h-16 mx-auto text-brand" />
+        <p class="mt-3 text-xl font-semibold">Pas encore de progrès à afficher</p>
+        <p class="mt-1 text-ink-soft">Termine une séance pour voir ta courbe apparaître ici.</p>
       </div>
 
-      <!-- 📊 GRAPHIQUE DE TENDANCE SVG (Intégré sans dépendance) -->
-      <div v-if="selectedTarget && chartPoints.length > 1" class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 space-y-3">
-        <div class="flex justify-between items-center">
-          <h3 class="font-bold text-base text-gray-800">📊 Courbe de Progression</h3>
-          <span class="text-[10px] bg-indigo-50 text-indigo-600 font-bold px-2.5 py-1 rounded-lg">
-            {{ filterMode === 'exercise' ? (isCardioExercise ? 'Distance (km)' : '1RM Estimé (kg)') : (isCardioGlobalSession ? 'Distance (km)' : 'Tonnage (kg)') }}
-          </span>
+      <!-- Record et courbe -->
+      <section v-if="selectedTarget && historyData.length > 0" class="p-5 sm:p-7 rounded-[30px] bg-brand text-white">
+        <div class="flex items-end justify-between gap-4">
+          <div>
+            <h2 class="text-brand-muted">{{ record.label }}</h2>
+            <p class="text-5xl font-semibold leading-tight">{{ record.value }} <span class="text-2xl font-medium">{{ record.unit }}</span></p>
+          </div>
+          <p class="pb-1.5 text-right text-brand-muted"><span class="font-semibold text-white">{{ historyData.length }}</span> séance{{ historyData.length > 1 ? 's' : '' }}</p>
         </div>
 
-        <div class="w-full h-48 relative pt-2">
-          <svg class="w-full h-full overflow-visible" viewBox="0 0 500 160" preserveAspectRatio="none">
-            <!-- Lignes horizontales de repère en arrière-plan -->
-            <line x1="0" y1="20" x2="500" y2="20" stroke="#f3f4f6" stroke-width="1" />
-            <line x1="0" y1="70" x2="500" y2="70" stroke="#f3f4f6" stroke-width="1" />
-            <line x1="0" y1="120" x2="500" y2="120" stroke="#f3f4f6" stroke-width="1" />
-
-            <!-- Aire sous la courbe (dégradé subtil) -->
-            <defs>
-              <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#4f46e5" stop-opacity="0.25" />
-                <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.0" />
-              </linearGradient>
-            </defs>
-            <path :d="chartAreaPath" fill="url(#chartGradient)" />
-
-            <!-- Ligne de tendance principale -->
-            <path :d="chartLinePath" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-
-            <!-- Points interactifs -->
-            <g v-for="(pt, idx) in chartPoints" :key="idx">
-              <circle 
-                :cx="pt.x" 
-                :cy="pt.y" 
-                r="4.5" 
-                class="fill-white stroke-indigo-600 stroke-[3] transition-all duration-200 hover:scale-125 cursor-pointer"
-              />
-            </g>
-          </svg>
-
-          <!-- Infobulles / Valeurs sur l'axe horizontal (Dates min & max) -->
-          <div class="flex justify-between items-center text-[10px] font-bold text-gray-400 mt-2">
+        <div v-if="chartPoints.length > 1" class="mt-4 px-2">
+          <div class="relative h-44">
+            <svg class="absolute inset-0 w-full h-full" viewBox="0 0 500 160" preserveAspectRatio="none" aria-hidden="true">
+              <line v-for="y in [20, 70, 120]" :key="y" x1="0" :y1="y" x2="500" :y2="y" stroke="#6d64e0" stroke-width="1" vector-effect="non-scaling-stroke" />
+              <path :d="chartAreaPath" fill="#34d399" fill-opacity="0.18" />
+              <path :d="chartLinePath" fill="none" stroke="#34d399" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            </svg>
+            <span
+              v-for="(pt, idx) in chartPoints"
+              :key="idx"
+              :title="`${formatDate(pt.date)} : ${pt.val} ${record.unit}`"
+              class="absolute w-4 h-4 -ml-2 -mt-2 rounded-full bg-brand border-[3px] border-mint"
+              :style="{ left: `${pt.x / 5}%`, top: `${pt.y / 1.6}%` }"
+            ></span>
+          </div>
+          <div class="flex justify-between text-sm text-brand-muted">
             <span>{{ chartMinDate }}</span>
             <span>{{ chartMaxDate }}</span>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Historique et Progression sous forme de Tuiles -->
-      <div v-if="selectedTarget" class="space-y-4">
-        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
-          <h3 class="font-bold text-base text-gray-800 mb-3">
-            📅 Historique & Évolution
-          </h3>
-          
-          <div v-if="loadingHistory" class="text-center py-8 text-gray-400 text-sm">
-            Chargement de l'historique...
-          </div>
+      <!-- Historique -->
+      <section v-if="selectedTarget" class="pt-2 space-y-3">
+        <h2 class="text-2xl font-semibold">Historique</h2>
 
-          <div v-else-if="historyData.length === 0" class="text-center py-8 text-gray-400 text-sm italic">
-            Aucune donnée enregistrée pour cette sélection.
-          </div>
+        <p v-if="loadingHistory" class="py-8 text-center text-ink-soft">Chargement de l'historique...</p>
+        <p v-else-if="historyData.length === 0" class="p-6 rounded-3xl bg-brand-soft text-center text-ink-soft">Aucune donnée pour cette sélection.</p>
 
-          <!-- Liste des sessions (Tuiles condensées) -->
-          <div v-else class="space-y-3">
-            <div 
-              v-for="(session) in historyData" 
-              :key="session.groupKey"
-              class="bg-gray-50 rounded-xl border border-gray-200 overflow-hidden transition"
-            >
-              <!-- En-tête de la tuile (Toujours visible) -->
-              <div 
-                @click="session.expanded = !session.expanded"
-                class="p-4 flex items-center justify-between cursor-pointer hover:bg-gray-100/60 transition"
+        <template v-else>
+          <article v-for="session in historyData" :key="session.groupKey" class="rounded-3xl bg-brand-soft">
+            <button @click="session.expanded = !session.expanded" :aria-expanded="session.expanded" class="w-full flex items-center gap-3 p-4 pl-5 text-left rounded-3xl">
+              <span class="flex-1 min-w-0">
+                <span class="block text-lg font-semibold leading-tight">{{ sessionSummary(session) }}</span>
+                <span class="block text-ink-soft first-letter:uppercase">{{ formatDate(session.date) }}</span>
+              </span>
+              <span
+                v-if="session.evolution != null"
+                class="shrink-0 px-3 py-1 rounded-full font-semibold"
+                :class="session.evolution >= 0 ? 'bg-mint text-ink' : 'bg-white text-red-700'"
+                title="Évolution par rapport à la séance précédente"
               >
-                <div class="flex items-center gap-3">
-                  <span class="font-bold text-xs text-indigo-600 uppercase">📅 {{ formatDate(session.date) }}</span>
-                  <span 
-                    v-if="session.evolution !== null" 
-                    :class="session.evolution >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
-                    class="text-[10px] font-extrabold px-2 py-0.5 rounded-md"
-                  >
-                    {{ session.evolution >= 0 ? '+' : '' }}{{ session.evolution }}% vs préc.
-                  </span>
-                </div>
+                {{ session.evolution >= 0 ? '+' : '' }}{{ session.evolution }} %
+              </span>
+              <AppIcon name="chevron" class="text-brand transition-transform" :class="{ 'rotate-180': session.expanded }" />
+            </button>
 
-                <div class="flex items-center gap-3">
-                  <span class="text-xs font-bold text-gray-700">
-                    {{ filterMode === 'exercise' 
-                        ? (session.isCardio ? 'Distance : ' + session.distance_km + ' km' : 'Max : ' + session.maxWeight + ' kg (' + session.sets.length + ' séries)') 
-                        : (session.isPureCardio ? 'Cardio : ' + session.distance_km + ' km' : 'Tonnage : ' + session.totalVolume + ' kg') }}
-                  </span>
-                  <span class="text-xs text-gray-400 font-bold transition-transform duration-200" :class="{ 'rotate-180': session.expanded }">
-                    ▼
-                  </span>
-                </div>
+            <div v-if="session.expanded" class="px-3 pb-3 space-y-3">
+              <!-- Exercice de cardio -->
+              <template v-if="filterMode === 'exercise' && session.isCardio">
+                <StatGrid :stats="cardioStats(session)" />
+                <button @click="openMapModal(session)" class="btn w-full bg-white hover:bg-brand-muted text-brand">
+                  <AppIcon name="map" />
+                  Voir la carte
+                </button>
+              </template>
+
+              <!-- Exercice de musculation -->
+              <div v-else-if="filterMode === 'exercise'" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div v-for="set in session.sets" :key="set.id || set.set_number" class="p-3 rounded-2xl bg-white">
+                    <p class="text-sm text-ink-soft truncate">Série {{ set.set_number }}</p>
+                    <p class="font-semibold">{{ set.weight }} kg × {{ set.reps }}</p>
+                  </div>
               </div>
 
-              <!-- Contenu détaillé (Dépliable) -->
-              <div v-if="session.expanded" class="p-4 bg-white border-t border-gray-100 space-y-3">
-                
-                <!-- CAS 1 : Exercice Cardio -->
-                <div v-if="filterMode === 'exercise' && session.isCardio" class="space-y-3">
-                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                    <div class="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                      <span class="text-[10px] uppercase font-bold text-gray-400 block">⏱️ Temps</span>
-                      <span class="text-xs font-bold text-gray-800">{{ session.duration_minutes ? session.duration_minutes + ' min' : '--' }}</span>
-                    </div>
-                    <div class="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                      <span class="text-[10px] uppercase font-bold text-gray-400 block">⚡ Vit. Moy.</span>
-                      <span class="text-xs font-bold text-gray-800">{{ session.avg_speed || '0' }} km/h</span>
-                    </div>
-                    <div class="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                      <span class="text-[10px] uppercase font-bold text-gray-400 block">🏃‍♂️ Allure Moy.</span>
-                      <span class="text-xs font-bold text-gray-800">{{ session.avg_pace || '--' }}</span>
-                    </div>
-                    <div class="bg-gray-50 p-2.5 rounded-lg border border-gray-100">
-                      <span class="text-[10px] uppercase font-bold text-gray-400 block">🚀 Vit. Max</span>
-                      <span class="text-xs font-bold text-gray-800">{{ session.max_speed || '0' }} km/h</span>
-                    </div>
-                  </div>
-
-                  <div class="bg-indigo-50/50 p-3 rounded-xl border border-indigo-100 flex items-center justify-between text-xs text-indigo-900 font-medium">
-                    <div class="flex items-center gap-2">
-                      <span>🗺️ Tracé GPS enregistré</span>
-                      <span class="text-[10px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">
-                        {{ session.gpsPointsCount || 0 }} points
-                      </span>
-                    </div>
-                    <button @click.stop="openMapModal(session)" class="text-indigo-600 hover:underline font-bold text-xs cursor-pointer">
-                      Voir la carte →
-                    </button>
+              <!-- Séance complète -->
+              <template v-else>
+                <div v-if="session.sets.length > 0" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div v-for="set in session.sets" :key="set.id || set.set_number" class="p-3 rounded-2xl bg-white">
+                    <p class="text-sm text-ink-soft truncate">{{ set.exercise_name }}</p>
+                    <p class="font-semibold">{{ set.weight }} kg × {{ set.reps }}</p>
                   </div>
                 </div>
 
-                <!-- CAS 2 : Exercice de Musculation classique -->
-                <div v-else-if="filterMode === 'exercise'" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div v-for="set in session.sets" :key="set.id || set.set_number" class="bg-gray-50 p-2.5 rounded-lg border border-gray-100 text-center shadow-2xs">
-                    <span class="text-[10px] uppercase font-bold text-gray-400 block">Série {{ set.set_number }}</span>
-                    <span class="text-xs font-bold text-gray-800">{{ set.weight }} kg × {{ set.reps }} reps</span>
-                  </div>
-                </div>
-
-                <!-- CAS 3 : Séance Globale (Mixte ou Muscu/Cardio) -->
-                <div v-else class="space-y-3">
-                  <div v-if="session.sets.length > 0" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div v-for="set in session.sets" :key="set.id || set.set_number" class="bg-gray-50 p-2.5 rounded-lg border border-gray-100 text-center shadow-2xs">
-                      <span class="text-[10px] uppercase font-bold text-gray-400 block">Série {{ set.set_number }}</span>
-                      <span class="text-xs font-bold text-gray-800">{{ set.weight }} kg × {{ set.reps }} reps</span>
-                      <span class="text-[10px] text-indigo-500 block truncate font-medium">{{ set.exercise_name }}</span>
-                    </div>
-                  </div>
-
-                  <div v-if="session.cardioBlocks && session.cardioBlocks.length > 0" class="space-y-2">
-                    <div v-if="session.gps_segments.length > 1" class="bg-indigo-50/50 p-3 rounded-xl border border-indigo-100 flex items-center justify-between text-xs text-indigo-900 font-medium">
-                      <span>🗺️ Parcours complet : {{ session.distance_km }} km</span>
-                      <button @click.stop="openMapModal(session)" class="text-indigo-600 hover:underline font-bold text-xs cursor-pointer">
-                        Voir la carte →
+                <template v-if="session.cardioBlocks && session.cardioBlocks.length > 0">
+                  <button v-if="session.gps_segments.length > 1" @click="openMapModal(session)" class="btn-primary w-full">
+                    <AppIcon name="map" />
+                    Parcours complet, {{ session.distance_km }} km
+                  </button>
+                  <div v-for="cardio in session.cardioBlocks" :key="cardio.id" class="pt-2 space-y-2">
+                    <div class="flex items-center justify-between gap-3 pl-2">
+                      <p class="min-w-0"><span class="font-semibold">{{ cardio.exercise_name || 'Cardio' }}</span>, {{ Number(cardio.distance_km || 0).toFixed(3) }} km</p>
+                      <button @click="openMapModal(cardio)" class="btn-icon text-brand hover:bg-brand-muted" :aria-label="`Voir la carte de ${cardio.exercise_name || 'cardio'}`" title="Voir la carte">
+                        <AppIcon name="map" />
                       </button>
                     </div>
-                    <div v-for="cardio in session.cardioBlocks" :key="cardio.id" class="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
-                      <div class="flex justify-between items-center text-xs font-bold text-gray-700 border-b pb-1">
-                        <span>🏃‍♂️ {{ cardio.exercise_name || 'Cardio' }}</span>
-                        <div class="flex items-center gap-3">
-                          <span class="text-indigo-600">{{ cardio.distance_km !== undefined ? Number(cardio.distance_km).toFixed(3) : 0 }} km</span>
-                          <button @click.stop="openMapModal(cardio)" class="text-indigo-600 hover:underline font-bold text-[11px] cursor-pointer">
-                            Voir la carte →
-                          </button>
-                        </div>
-                      </div>
-                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                        <div>
-                          <span class="text-[9px] uppercase font-bold text-gray-400 block">⏱️ Temps</span>
-                          <span class="text-xs font-bold text-gray-800">{{ cardio.duration_minutes ? cardio.duration_minutes + ' min' : '--' }}</span>
-                        </div>
-                        <div>
-                          <span class="text-[9px] uppercase font-bold text-gray-400 block">⚡ Vit. Moy</span>
-                          <span class="text-xs font-bold text-gray-800">{{ cardio.avg_speed || 0 }} km/h</span>
-                        </div>
-                        <div>
-                          <span class="text-[9px] uppercase font-bold text-gray-400 block">🏃‍♂️ Allure</span>
-                          <span class="text-xs font-bold text-gray-800">{{ cardio.avg_pace || '--' }}</span>
-                        </div>
-                        <div>
-                          <span class="text-[9px] uppercase font-bold text-gray-400 block">🚀 Vit. Max</span>
-                          <span class="text-xs font-bold text-gray-800">{{ cardio.max_speed || 0 }} km/h</span>
-                        </div>
-                      </div>
-                    </div>
+                    <StatGrid :stats="cardioStats(cardio)" />
                   </div>
-                </div>
-
-              </div>
+                </template>
+              </template>
             </div>
-          </div>
-        </div>
-      </div>
+          </article>
+        </template>
+      </section>
 
     </div>
 
-    <!-- Modale de visualisation de la carte GPS -->
-    <div v-if="isMapModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div class="bg-white w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div class="flex justify-between items-center p-5 border-b border-gray-100">
-          <div>
-            <h3 class="font-bold text-gray-800 text-base">🗺️ Tracé GPS de la session</h3>
-            <p class="text-xs text-gray-400" v-if="selectedGpsSession">
-              {{ formatDate(selectedGpsSession.date || selectedGpsSession.created_at) }} • {{ selectedGpsSession.distance_km !== undefined ? Number(selectedGpsSession.distance_km).toFixed(3) + ' km' : '' }}
-            </p>
-          </div>
-          <button @click="closeMapModal" class="w-8 h-8 flex items-center justify-center bg-gray-100 hover:bg-gray-200 text-gray-600 rounded-full font-bold transition cursor-pointer">
-            ✕
-          </button>
+    <!-- Carte GPS -->
+    <div v-if="isMapModalOpen" class="overlay">
+      <div class="sheet sm:max-w-2xl space-y-4">
+        <button @click="closeMapModal" aria-label="Fermer" class="btn-icon absolute top-4 right-4 bg-brand-soft text-brand"><AppIcon name="close" /></button>
+        <div class="!mt-0 pr-14">
+          <h3 class="text-2xl font-semibold">Tracé GPS</h3>
+          <p v-if="selectedGpsSession" class="text-ink-soft">
+            {{ formatDate(selectedGpsSession.date || selectedGpsSession.created_at) }}, {{ Number(selectedGpsSession.distance_km || 0).toFixed(3) }} km
+          </p>
         </div>
 
-        <div class="p-5 flex-1 overflow-y-auto space-y-4">
-          <div class="w-full h-80 bg-gray-100 rounded-xl border border-gray-200 relative overflow-hidden">
-            <div ref="mapContainer" class="w-full h-full z-10"></div>
-            <div v-if="!selectedGpsSession?.gps_path || selectedGpsSession.gps_path.length === 0" class="absolute inset-0 flex flex-col items-center justify-center bg-gray-50 text-center p-6 space-y-2 z-20">
-              <span class="text-3xl">📍</span>
-              <p class="text-xs font-bold text-gray-700">Aucun point GPS enregistré pour cette session</p>
-            </div>
-          </div>
-
-          <!-- Légende des allures détaillée -->
-          <div v-if="selectedGpsSession && selectedGpsSession.gps_path && selectedGpsSession.gps_path.length > 0" class="bg-gray-50 p-3 rounded-xl border border-gray-100 space-y-1.5">
-            <div class="flex justify-between items-center text-[10px] font-bold text-gray-500 uppercase">
-              <span>🟢 Lent</span>
-              <span>🟡 Modéré</span>
-              <span>🟠 Rapide</span>
-              <span>🔴 Max</span>
-            </div>
-            <div class="h-2.5 w-full rounded-full" style="background: linear-gradient(to right, hsl(120, 100%, 45%), hsl(60, 100%, 45%), hsl(30, 100%, 45%), hsl(0, 100%, 45%));"></div>
-            <div class="flex justify-between items-center text-[11px] font-extrabold text-gray-700">
-              <span>0 km/h</span>
-              <span class="text-gray-400">|</span>
-              <span>{{ Math.round((Number(selectedGpsSession.max_speed) || 8) * 0.33) }} km/h</span>
-              <span class="text-gray-400">|</span>
-              <span>{{ Math.round((Number(selectedGpsSession.max_speed) || 8) * 0.66) }} km/h</span>
-              <span class="text-gray-400">|</span>
-              <span class="text-indigo-600">{{ selectedGpsSession.max_speed || '0' }} km/h</span>
-            </div>
-          </div>
-
-          <div v-if="selectedGpsSession" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-            <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <span class="text-[10px] uppercase font-bold text-gray-400 block">⏱️ Durée</span>
-              <span class="text-xs font-bold text-gray-800">{{ selectedGpsSession.duration_minutes ? selectedGpsSession.duration_minutes + ' min' : '--' }}</span>
-            </div>
-            <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <span class="text-[10px] uppercase font-bold text-gray-400 block">⚡ Vit. Moy.</span>
-              <span class="text-xs font-bold text-gray-800">{{ selectedGpsSession.avg_speed || '0' }} km/h</span>
-            </div>
-            <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <span class="text-[10px] uppercase font-bold text-gray-400 block">🏃‍♂️ Allure Moy.</span>
-              <span class="text-xs font-bold text-gray-800">{{ selectedGpsSession.avg_pace || '--' }}</span>
-            </div>
-            <div class="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <span class="text-[10px] uppercase font-bold text-gray-400 block">🚀 Vitesse Max</span>
-              <span class="text-xs font-bold text-gray-800">{{ selectedGpsSession.max_speed || '0' }} km/h</span>
-            </div>
+        <!-- isolate : garde les calques de Leaflet sous le bouton de fermeture -->
+        <div class="relative isolate h-80 rounded-3xl overflow-hidden bg-brand-soft">
+          <div ref="mapContainer" class="w-full h-full"></div>
+          <div v-if="!selectedGpsSession?.gps_path || selectedGpsSession.gps_path.length === 0" class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center bg-brand-soft">
+            <AppIcon name="map" class="!w-12 !h-12 text-brand" />
+            <p class="font-medium">Aucun point GPS pour cette séance</p>
           </div>
         </div>
 
-        <div class="p-4 border-t border-gray-100 bg-gray-50 flex justify-end">
-          <button @click="closeMapModal" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition cursor-pointer">
-            Fermer
-          </button>
+        <div v-if="selectedGpsSession?.gps_path?.length > 0">
+          <div class="h-3 rounded-full" style="background: linear-gradient(to right, hsl(120, 100%, 45%), hsl(60, 100%, 45%), hsl(30, 100%, 45%), hsl(0, 100%, 45%));"></div>
+          <div class="flex justify-between mt-1.5 text-sm text-ink-soft">
+            <span>0 km/h</span>
+            <span>{{ Math.round((Number(selectedGpsSession.max_speed) || 8) * 0.33) }}</span>
+            <span>{{ Math.round((Number(selectedGpsSession.max_speed) || 8) * 0.66) }}</span>
+            <span>{{ selectedGpsSession.max_speed || '0' }} km/h</span>
+          </div>
         </div>
+
+        <StatGrid v-if="selectedGpsSession" :stats="cardioStats(selectedGpsSession)" class="p-2 rounded-3xl bg-brand-soft" />
       </div>
     </div>
-
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, computed, nextTick, watch } from 'vue'
+import AppIcon from '../components/AppIcon.vue'
+import StatGrid from '../components/StatGrid.vue'
 import { supabase } from '../lib/supabase'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -756,6 +595,33 @@ const chartAreaPath = computed(() => {
   const line = chartLinePath.value
   return `${line} L ${last.x} 150 L ${first.x} 150 Z`
 })
+
+const record = computed(() => {
+  if (filterMode.value === 'exercise') {
+    return isCardioExercise.value
+      ? { label: 'Distance maximale', value: maxCardioDistance.value, unit: 'km' }
+      : { label: 'Charge maximale estimée (1RM)', value: estimated1RM.value, unit: 'kg' }
+  }
+  return isCardioGlobalSession.value
+    ? { label: 'Distance maximale', value: maxCardioGlobalDistance.value, unit: 'km' }
+    : { label: 'Tonnage maximal', value: maxVolumeGlobal.value, unit: 'kg' }
+})
+
+const sessionSummary = (session) => {
+  if (filterMode.value === 'exercise') {
+    return session.isCardio
+      ? `${session.distance_km} km`
+      : `${session.maxWeight} kg max, ${session.sets.length} série${session.sets.length > 1 ? 's' : ''}`
+  }
+  return session.isPureCardio ? `${session.distance_km} km` : `${session.totalVolume} kg soulevés`
+}
+
+const cardioStats = (cardio) => [
+  { label: 'Durée', value: cardio.duration_minutes ? `${cardio.duration_minutes} min` : '--' },
+  { label: 'Vitesse moy.', value: `${cardio.avg_speed || 0} km/h` },
+  { label: 'Allure moy.', value: cardio.avg_pace || '--' },
+  { label: 'Vitesse max', value: `${cardio.max_speed || 0} km/h` }
+]
 
 const formatDate = (dateStr) => {
   if (!dateStr) return ''

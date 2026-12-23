@@ -1,416 +1,292 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-4 sm:p-8 flex flex-col items-center">
-    <div class="w-full max-w-3xl space-y-6">
-      
-      <!-- BANNIÈRE DE RAPPEL POIDS (Conditionnelle) -->
-      <div v-if="showWeightReminder" class="bg-gradient-to-r from-indigo-500 to-indigo-600 text-white p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <span class="text-2xl">🌱</span>
-          <div>
-            <h4 class="font-bold text-sm">Petit point sur ta progression ?</h4>
-            <p class="text-xs text-indigo-100">Ça fait un petit moment que tu n'as pas mis à jour ton poids. Veux-tu l'enregistrer ?</p>
+  <div class="min-h-dvh bg-brand sm:bg-white">
+    <div class="max-w-5xl mx-auto sm:p-8 lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-8 lg:items-start">
+
+      <!-- Champ de couleur : la semaine d'un coup d'œil -->
+      <section class="bg-brand text-white px-6 pt-7 pb-14 sm:pb-8 sm:rounded-[32px] lg:sticky lg:top-8">
+        <h1 class="text-[30px] font-semibold tracking-tight leading-tight">{{ firstName ? `Salut ${firstName}` : 'Salut' }}</h1>
+        <WeekRing :done="weekDone" :total="weekWorkouts.length" class="w-60 lg:w-full max-w-[280px] mx-auto mt-5" />
+        <p class="mt-4 text-center text-lg font-medium">{{ weekSummary }}</p>
+      </section>
+
+      <div class="relative -mt-8 sm:mt-6 lg:mt-0 bg-white rounded-t-[32px] sm:rounded-none px-4 sm:px-0 pt-6 sm:pt-0 pb-6 min-h-[50dvh] space-y-6">
+
+        <!-- Semaine -->
+        <section>
+          <div class="flex items-center justify-between">
+            <button @click="changeWeek(-1)" aria-label="Semaine précédente" class="btn-icon text-brand hover:bg-brand-soft"><AppIcon name="left" /></button>
+            <h2 class="text-lg font-semibold">{{ weekRangeLabel }}</h2>
+            <button @click="changeWeek(1)" aria-label="Semaine suivante" class="btn-icon text-brand hover:bg-brand-soft"><AppIcon name="right" /></button>
           </div>
-        </div>
-        <div class="flex items-center gap-2 w-full sm:w-auto">
-          <router-link to="/profile" class="flex-1 sm:flex-none bg-white text-indigo-600 hover:bg-indigo-50 font-bold px-4 py-2 rounded-xl text-xs text-center transition">
-            Mettre à jour ⚖️
-          </router-link>
-          <button @click="dismissWeightReminder" class="text-indigo-200 hover:text-white text-xs font-bold px-2 py-1">
-            Plus tard
-          </button>
-        </div>
-      </div>
-
-      <!-- 1. BOUTONS D'ACTION PRINCIPAUX (Format Onglets incluant le Profil) -->
-      <div class="grid grid-cols-3 gap-2 sm:gap-3 bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
-        <router-link 
-          to="/workoutlist" 
-          class="flex items-center justify-center gap-1.5 sm:gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm shadow-md transition active:scale-95 text-center truncate"
-        >
-          <span>🏋️‍♂️</span> <span class="truncate">Séances</span>
-        </router-link>
-
-        <router-link 
-          to="/progress" 
-          class="flex items-center justify-center gap-1.5 sm:gap-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm transition border border-indigo-200 text-center truncate"
-        >
-          <span>📈</span> <span class="truncate">Progrès</span>
-        </router-link>
-
-        <router-link 
-          to="/profile" 
-          class="flex items-center justify-center gap-1.5 sm:gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm transition border border-slate-200 text-center truncate"
-        >
-          <span>⚙️</span> <span class="truncate">Profil</span>
-        </router-link>
-      </div>
-
-      <!-- En-tête du Planning -->
-      <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 text-center space-y-2">
-        <h2 class="text-xl font-bold text-gray-800">⚡ Mon Planning de la semaine</h2>
-        <p class="text-xs text-gray-500">Vos séances sur 7 jours glissants.</p>
-        
-        <!-- 3. NAVIGATION DES SEMAINES CENTRÉE -->
-        <div class="flex items-center justify-center pt-2">
-          <div class="inline-flex items-center bg-gray-100 rounded-xl p-1 shadow-inner">
-            <button @click="changeWeek(-1)" class="px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-white rounded-lg shadow-sm transition cursor-pointer">
-              ← Précédente
-            </button>
-            <span class="px-4 text-xs font-bold text-gray-800 whitespace-nowrap">{{ weekRangeLabel }}</span>
-            <button @click="changeWeek(1)" class="px-3 py-1.5 text-xs font-bold text-gray-600 hover:bg-white rounded-lg shadow-sm transition cursor-pointer">
-              Suivante →
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 2. LISTE DES 7 JOURS DE LA SEMAINE CENTRÉE & STRUCTURÉE -->
-      <div class="space-y-3">
-        <div 
-          v-for="(day, index) in rollingDays" 
-          :key="index"
-          :class="[
-            'bg-white p-4 rounded-2xl border transition flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-sm',
-            day.isToday ? 'ring-2 ring-indigo-600 border-transparent' : 'border-gray-200'
-          ]"
-        >
-          <div class="flex items-center gap-4 min-w-[150px]">
-            <div :class="day.isToday ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-700'" class="w-12 h-12 rounded-xl flex flex-col items-center justify-center font-bold shadow-inner">
-              <span class="text-[10px] uppercase leading-none">{{ day.shortDayName }}</span>
-              <span class="text-base leading-tight">{{ day.dayNumber }}</span>
-            </div>
-            <div>
-              <p class="font-bold text-sm text-gray-800 capitalize">{{ day.fullDateName }}</p>
-              <p v-if="day.isToday" class="text-[10px] font-extrabold text-indigo-600 uppercase tracking-wider">Aujourd'hui</p>
+          <div class="grid grid-cols-7 mt-2">
+            <div v-for="day in rollingDays" :key="day.dateStr" class="flex flex-col items-center gap-1.5">
+              <span class="text-sm text-ink-soft first-letter:uppercase">{{ day.shortDayName.replace('.', '') }}</span>
+              <span class="w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center font-semibold" :class="dayClass(day)" :aria-current="day.isToday ? 'date' : undefined">{{ day.dayNumber }}</span>
             </div>
           </div>
+        </section>
 
-          <div class="flex-1 w-full sm:w-auto space-y-2">
-            <div v-if="day.workouts.length === 0" class="text-xs text-gray-400 italic py-2">
-              Aucune séance prévue
-            </div>
-
-            <div 
-              v-for="workout in day.workouts" 
+        <!-- Séances de la semaine -->
+        <template v-for="day in agendaDays" :key="day.dateStr">
+          <section class="space-y-2">
+            <h2 class="font-semibold first-letter:uppercase" :class="day.isToday ? 'text-brand' : 'text-ink-soft'">
+              {{ day.isToday ? "Aujourd'hui" : day.fullDateName }}
+            </h2>
+            <article
+              v-for="workout in day.workouts"
               :key="workout.id"
-              class="flex items-center justify-between p-3 rounded-xl border transition gap-2"
-              :class="workout.status === 'completed' ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900' : 'bg-indigo-50/60 border-indigo-200 text-indigo-900'"
+              class="p-4 pl-5 rounded-[26px] bg-brand-soft"
             >
-              <div class="flex items-center gap-2">
-                <span class="font-bold text-sm">{{ workout.workouts?.title || workout.workout_title || 'Séance d\'entraînement' }}</span>
-                <span v-if="workout.hasGps" class="text-[10px] font-extrabold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md flex items-center gap-1 border border-slate-200" title="Suivi GPS actif ou configuré pour cette séance">
-                  🛰️ GPS
-                </span>
-              </div>
-
-              <div class="flex items-center gap-1.5">
-                <button 
-                  @click="openExecutionModal(workout.id)"
-                  :class="workout.status === 'completed' ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-indigo-600 text-white hover:bg-indigo-700'"
-                  class="text-xs font-bold px-3 py-2 rounded-lg shadow-sm transition active:scale-95 cursor-pointer"
-                >
-                  {{ workout.status === 'completed' ? '✓ Modifier perfs' : '💪 Faire' }}
-                </button>
-
-                <button 
-                  @click="confirmDeletion(workout)"
-                  class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                  title="Supprimer la séance"
-                >
-                  🗑️
+              <div class="flex items-start gap-2">
+                <div class="flex-1 min-w-0 pt-2">
+                  <h3 class="font-semibold leading-tight break-words" :class="day.isToday ? 'text-2xl' : 'text-lg'">{{ workoutName(workout) }}</h3>
+                  <p v-if="workout.status === 'completed' || workout.hasGps" class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-ink-soft">
+                    <span v-if="workout.status === 'completed'" class="inline-flex items-center gap-1.5">
+                      <span class="w-5 h-5 rounded-full bg-mint text-ink flex items-center justify-center"><AppIcon name="check" class="!w-3 !h-3" stroke-width="4" /></span>
+                      Terminée
+                    </span>
+                    <span v-if="workout.hasGps" class="inline-flex items-center gap-1" title="Suivi GPS configuré pour cette séance">
+                      <AppIcon name="map" class="!w-5 !h-5" />
+                      GPS
+                    </span>
+                  </p>
+                </div>
+                <button @click="confirmDeletion(workout)" :aria-label="`Supprimer ${workoutName(workout)}`" title="Supprimer la séance" class="btn-icon text-brand hover:bg-brand-muted">
+                  <AppIcon name="trash" />
                 </button>
               </div>
-            </div>
+              <button
+                @click="openExecutionModal(workout.id)"
+                class="w-full mt-3"
+                :class="workout.status === 'completed' ? 'btn bg-white hover:bg-brand-muted text-brand' : day.isToday ? 'btn-primary min-h-[56px] text-lg' : 'btn-primary'"
+              >
+                <AppIcon v-if="workout.status !== 'completed'" name="play" class="!w-5 !h-5 fill-current" />
+                {{ workout.status === 'completed' ? 'Modifier mes performances' : 'Commencer la séance' }}
+              </button>
+            </article>
+          </section>
+        </template>
+
+        <section v-if="!loading && weekWorkouts.length === 0" class="py-10 px-6 rounded-[30px] bg-brand-soft text-center">
+          <p class="text-xl font-semibold">Rien de prévu cette semaine-là</p>
+          <p class="mt-1 text-ink-soft">Choisis une séance et place-la dans ton planning.</p>
+          <router-link to="/workoutlist" class="btn-primary mt-5">Planifier une séance</router-link>
+        </section>
+
+        <!-- Rappel de pesée -->
+        <section v-if="showWeightReminder" class="p-5 rounded-3xl bg-mint text-ink">
+          <h2 class="text-lg font-semibold">Où en est ton poids ?</h2>
+          <p>Ta dernière pesée remonte à plus d'un mois.</p>
+          <div class="flex flex-wrap gap-2 mt-4">
+            <router-link to="/profile" class="btn bg-ink text-white">Mettre à jour</router-link>
+            <button @click="dismissWeightReminder" class="btn hover:bg-white/30">Plus tard</button>
           </div>
-        </div>
+        </section>
       </div>
-
     </div>
 
     <!-- Modale de suppression -->
-    <div v-if="isDeleteModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-4">
-        <h3 class="font-bold text-base text-gray-800">Supprimer la séance</h3>
-        <p v-if="workoutToDelete?.status === 'completed'" class="text-xs text-gray-500">
+    <div v-if="isDeleteModalOpen" class="overlay">
+      <div class="sheet sm:max-w-md space-y-4">
+        <h3 class="text-2xl font-semibold">Supprimer la séance</h3>
+        <p v-if="workoutToDelete?.status === 'completed'" class="text-ink-soft">
           Cette séance est déjà réalisée. La supprimer efface définitivement les performances enregistrées ce jour-là.
         </p>
-        <p v-else class="text-xs text-gray-500">
-          Souhaitez-vous supprimer uniquement cette séance ou également toutes les occurrences futures de ce programme ?
+        <p v-else class="text-ink-soft">
+          Souhaites-tu supprimer uniquement cette séance, ou aussi toutes les occurrences futures ?
         </p>
 
         <div v-if="workoutToDelete?.status === 'completed'" class="space-y-2 pt-2">
-          <button @click="deleteWorkout(false)" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
-            Effacer la séance et ses performances
-          </button>
-          <button @click="isDeleteModalOpen = false" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
-            Annuler
-          </button>
+          <button @click="deleteWorkout(false)" class="btn-danger w-full">Effacer la séance et ses performances</button>
+          <button @click="isDeleteModalOpen = false" class="btn-soft w-full">Annuler</button>
         </div>
         <div v-else class="space-y-2 pt-2">
-          <button @click="deleteWorkout(false)" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
-            Uniquement cette occurrence
-          </button>
-          <button @click="deleteWorkout(true)" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
-            Cette séance et toutes les futures
-          </button>
-          <button @click="isDeleteModalOpen = false" class="w-full text-gray-400 hover:text-gray-600 font-bold py-2 text-xs transition cursor-pointer">
-            Annuler
-          </button>
+          <button @click="deleteWorkout(false)" class="btn-primary w-full">Uniquement cette séance</button>
+          <button @click="deleteWorkout(true)" class="btn-danger w-full">Cette séance et toutes les futures</button>
+          <button @click="isDeleteModalOpen = false" class="btn-soft w-full">Annuler</button>
         </div>
       </div>
     </div>
 
-    <!-- Modale d'exécution -->
-    <div v-if="isExecutionModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-      <div class="bg-white w-full h-full sm:h-auto sm:max-h-[90vh] sm:max-w-lg rounded-none sm:rounded-2xl flex flex-col p-5 shadow-2xl relative">
-        
-        <!-- En-tête + Minuteurs actifs -->
-        <div class="flex justify-between items-center mb-4 border-b pb-3 flex-shrink-0 gap-2">
-          <div>
-            <h3 class="font-bold text-lg text-gray-800">🔥 Exécuter la séance</h3>
-            <p class="text-xs text-gray-400">Validez vos efforts au fur et à mesure</p>
-          </div>
+    <!-- Séance en cours -->
+    <div v-if="isExecutionModalOpen" class="overlay">
+      <div class="relative w-full h-dvh sm:h-auto sm:max-h-[92dvh] sm:max-w-xl flex flex-col bg-brand-soft sm:rounded-[32px] overflow-hidden">
 
+        <header class="shrink-0 bg-brand text-white rounded-b-[32px] pl-5 pr-3 pt-3 pb-5">
           <div class="flex items-center gap-2">
-            <div v-if="isEffortTimerActive" class="bg-amber-500 text-white px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md animate-pulse">
-              <span class="text-[10px] font-bold uppercase">⚡ {{ isFreeRunMode ? 'Chrono libre :' : 'Effort :' }}</span>
-              <span class="text-xs font-extrabold font-mono">
-                {{ isFreeRunMode ? formatTime(effortElapsedSeconds) : formatTime(effortTimeRemaining) }}
-              </span>
-              <button v-if="!chain" @click="stopEffortTimer" class="ml-1 text-amber-100 hover:text-white text-xs font-bold cursor-pointer" title="Arrêter / Valider l'effort">✓ Arrêter</button>
+            <h2 class="flex-1 min-w-0 text-xl font-semibold leading-tight truncate">{{ activeTitle }}</h2>
+            <button @click="closeExecutionModal" aria-label="Quitter la séance" class="btn-icon hover:bg-white/15"><AppIcon name="close" /></button>
+          </div>
+
+          <!-- Effort en cours -->
+          <div v-if="isEffortTimerActive" class="flex items-center gap-3 pr-2">
+            <div class="flex-1">
+              <p class="text-5xl font-semibold tabular-nums leading-none">{{ formatTime(isFreeRunMode ? effortElapsedSeconds : effortTimeRemaining) }}</p>
+              <p class="mt-1 text-brand-muted">{{ isFreeRunMode ? 'Chrono libre' : 'Effort en cours' }}</p>
             </div>
+            <button v-if="!chain" @click="stopEffortTimer" class="btn-mint">Arrêter</button>
+          </div>
 
-            <div v-if="isTimerActive" class="bg-indigo-600 text-white px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md animate-pulse">
-              <span class="text-[10px] font-bold uppercase">⏳ Repos :</span>
-              <span class="text-xs font-extrabold font-mono">{{ formatTime(restTimeRemaining) }}</span>
-              <button v-if="!chain" @click="stopRestTimer" class="ml-1 text-indigo-200 hover:text-white text-xs font-bold cursor-pointer">✕</button>
+          <!-- Repos -->
+          <div v-else-if="isTimerActive" class="flex items-center gap-4 pr-2">
+            <div class="relative w-24 h-24 shrink-0">
+              <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90" aria-hidden="true">
+                <circle cx="50" cy="50" r="43" fill="none" stroke="#6d64e0" stroke-width="9" />
+                <circle cx="50" cy="50" r="43" fill="none" stroke="#34d399" stroke-width="9" stroke-linecap="round" pathLength="100" :stroke-dasharray="`${(restTimeRemaining / restDuration) * 100} 100`" />
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-2xl font-semibold tabular-nums">{{ formatTime(restTimeRemaining) }}</span>
+            </div>
+            <p class="flex-1 text-lg">Repos</p>
+            <button v-if="!chain" @click="stopRestTimer" class="btn bg-white text-brand">Passer</button>
+          </div>
+
+          <!-- Enchaînement du fractionné -->
+          <div v-if="chain" class="mt-4 pr-2">
+            <p class="font-semibold truncate">Étape {{ chainPosition }} sur {{ chain.steps.length }} : {{ chain.current.exercise.exercise_name }}</p>
+            <p class="text-brand-muted truncate">Ensuite : {{ chainNextLabel }}</p>
+            <div class="flex gap-2 mt-3">
+              <button @click="skipChainStep" class="btn-mint flex-1">Passer</button>
+              <button @click="stopChain" class="btn flex-1 bg-white text-brand">Arrêter</button>
             </div>
           </div>
 
-          <button @click="closeExecutionModal" class="text-gray-400 hover:text-gray-600 font-bold text-lg w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 cursor-pointer">✕</button>
-        </div>
-
-        <!-- Enchaînement du fractionné -->
-        <div v-if="chain" class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 flex items-center justify-between gap-2 flex-shrink-0">
-          <div class="min-w-0 text-xs text-amber-900">
-            <p class="font-extrabold truncate">
-              Étape {{ chainPosition }}/{{ chain.steps.length }} · {{ isTimerActive ? 'Repos' : chain.current.exercise.exercise_name }}
-            </p>
-            <p class="truncate">Ensuite : {{ chainNextLabel }}</p>
+          <div v-if="!loadingModal && sessionProgress.total > 0" class="pr-2" :class="{ 'mt-4': isEffortTimerActive || isTimerActive }">
+            <div class="h-2 rounded-full bg-brand-light overflow-hidden">
+              <div class="h-full rounded-full bg-mint transition-all" :style="{ width: `${(sessionProgress.done / sessionProgress.total) * 100}%` }"></div>
+            </div>
+            <p class="mt-1.5 text-sm text-brand-muted">{{ sessionProgress.done }} sur {{ sessionProgress.total }} validés</p>
           </div>
-          <div class="flex items-center gap-1.5 flex-shrink-0">
-            <button @click="skipChainStep" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-2 rounded-lg text-xs transition active:scale-95 cursor-pointer">Passer</button>
-            <button @click="stopChain" class="bg-white border border-amber-300 text-amber-800 font-bold px-3 py-2 rounded-lg text-xs transition active:scale-95 cursor-pointer">Arrêter</button>
-          </div>
-        </div>
+        </header>
 
-        <!-- Chargement -->
-        <div v-if="loadingModal" class="text-center py-12 text-gray-400 text-sm">
+        <div v-if="loadingModal" class="flex-1 text-center py-16 text-ink-soft">
           Chargement des exercices...
         </div>
 
-        <!-- Liste des blocs -->
-        <div v-else class="overflow-y-auto flex-1 space-y-4 pr-1 py-1">
-          <div 
-            v-for="(block, bIndex) in executionBlocks" 
-            :key="bIndex" 
-            :class="block.isSupersetGroup ? 'bg-indigo-50/40 border-indigo-300 ring-1 ring-indigo-200' : 'bg-gray-50 border-gray-200'"
-            class="p-4 rounded-xl border space-y-4"
+        <!-- Exercices -->
+        <div v-else class="overflow-y-auto flex-1 px-4 py-5 space-y-8">
+          <section
+            v-for="(block, bIndex) in executionBlocks"
+            :key="bIndex"
+            class="space-y-6"
+            :class="{ 'p-3 -mx-1 rounded-[30px] bg-brand-muted': block.isSupersetGroup }"
           >
-            <div v-if="block.isSupersetGroup" class="flex items-center justify-between border-b border-indigo-200 pb-2">
-              <span class="text-xs font-extrabold bg-indigo-600 text-white px-2.5 py-0.5 rounded-md uppercase tracking-wider">
-                ⚡ Superset enchaîné
-              </span>
-              <span class="text-[10px] font-bold text-indigo-500">Enchaîner les exercices sans repos intermédiaire</span>
-            </div>
+            <p v-if="block.isSupersetGroup" class="px-2 pt-1 font-medium">
+              <span class="font-semibold text-brand">Superset</span> : enchaîne ces exercices sans repos
+            </p>
 
-            <div v-for="(item, exIndex) in block.exercises" :key="exIndex" :id="stepId(bIndex, exIndex)" class="space-y-3 pt-2 first:pt-0">
-              <div class="flex justify-between items-center">
-                <span class="font-bold text-sm text-indigo-700">#{{ bIndex + 1 }}.{{ exIndex + 1 }} {{ item.exercise_name }}</span>
-                
-                <div v-if="exIndex === block.exercises.length - 1" class="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-gray-200 shadow-2xs">
-                  <span class="text-[9px] font-bold text-gray-400 uppercase">Repos:</span>
-                  <input v-model.number="item.defaultRest" type="number" class="w-8 bg-transparent text-xs font-bold text-gray-700 text-center outline-none" />
-                  <span class="text-[9px] text-gray-400">s</span>
-                </div>
+            <div v-for="(item, exIndex) in block.exercises" :key="exIndex" :id="stepId(bIndex, exIndex)" class="space-y-3 scroll-mt-4">
+              <div class="flex items-center gap-3 pl-1">
+                <h3 class="flex-1 min-w-0 text-xl font-semibold leading-tight break-words">{{ item.exercise_name }}</h3>
+                <label v-if="exIndex === block.exercises.length - 1" class="shrink-0 flex items-center gap-1.5 text-sm text-ink-soft">
+                  Repos
+                  <input v-model.number="item.defaultRest" type="number" inputmode="numeric" class="w-14 h-11 rounded-xl bg-white text-base font-semibold text-ink text-center outline-none border-2 border-transparent focus:border-brand" />
+                  s
+                </label>
               </div>
 
-              <!-- BOUTON DE SUGGESTION DU COACH SOUS LE NOM DE CHAQUE EXERCICE -->
-              <div v-if="!item.is_cardio">
-                <button 
-                  @click="fetchSingleAiSuggestion(item)" 
-                  :disabled="item.isLoadingAi"
-                  class="bg-purple-100 hover:bg-purple-200 text-purple-700 font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition active:scale-95 cursor-pointer disabled:opacity-50"
-                  title="Calculer la prochaine charge pour cet exercice"
-                >
-                  <span>✨</span> 
-                  <span>{{ item.isLoadingAi ? 'Analyse en cours...' : 'Suggestion du coach' }}</span>
-                </button>
-              </div>
+              <!-- Cardio -->
+              <div v-if="item.is_cardio" class="p-4 rounded-3xl bg-white space-y-4">
+                <p class="text-ink-soft">
+                  {{ item.duration_minutes ? `${item.duration_minutes} min` : 'Sortie libre' }}<template v-if="item.distance_km_target">, objectif {{ item.distance_km_target }} km</template>
+                </p>
 
-              <!-- CAS 1 : Exercice de Cardio -->
-              <div v-if="item.is_cardio" class="bg-white p-3.5 rounded-xl border border-gray-200 space-y-3 shadow-2xs">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-indigo-600">{{ item.gpsActivity === 'BIKE' ? '🚴' : '🏃‍♂️' }} Cardio :</span>
-                    <span v-if="item.duration_minutes" class="bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg text-xs font-extrabold">
-                      ⏱️ {{ item.duration_minutes }} min
-                    </span>
-                    <span v-else class="bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-lg text-xs font-extrabold">
-                      ⏱️ Sortie libre
-                    </span>
-                    <span v-if="item.distance_km_target" class="bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg text-xs font-extrabold">
-                      🎯 Cible : {{ item.distance_km_target }} km
-                    </span>
-                  </div>
-
-                  <div class="flex items-center gap-2">
-                    <button 
-                      @click="launchCardio(block, item)"
-                      class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow transition active:scale-95 flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>{{ intervalSteps(executionBlocks, item).length > 0 ? "▶️ Lancer l'enchaînement" : '⏱️ Lancer chrono' }}</span>
-                    </button>
-
-                    <button 
-                      @click="item.completed = !item.completed"
-                      :class="item.completed ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200 border border-gray-200'"
-                      class="px-3 py-1.5 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer"
-                    >
-                      {{ item.completed ? '✓ Fait' : 'Valider' }}
-                    </button>
-                  </div>
+                <div class="flex gap-2">
+                  <button @click="launchCardio(block, item)" class="btn-primary flex-1 !px-3">
+                    <AppIcon name="play" class="!w-5 !h-5 fill-current" />
+                    {{ intervalSteps(executionBlocks, item).length > 0 ? "Lancer l'enchaînement" : 'Lancer le chrono' }}
+                  </button>
+                  <button
+                    @click="item.completed = !item.completed"
+                    :aria-pressed="item.completed"
+                    :aria-label="item.completed ? 'Annuler la validation' : 'Valider'"
+                    class="btn-icon border-2 border-mint"
+                    :class="item.completed ? 'bg-mint text-ink' : 'text-brand'"
+                  >
+                    <AppIcon name="check" stroke-width="3" />
+                  </button>
                 </div>
 
-                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                  <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer select-none">
-                    <input type="checkbox" v-model="item.enableGps" :disabled="item === effortExercise" class="rounded w-4 h-4 cursor-pointer" />
-                    <span>🛰️ Suivi GPS</span>
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <label class="flex items-center gap-3 min-h-[44px] font-medium cursor-pointer">
+                    <input type="checkbox" v-model="item.enableGps" :disabled="item === effortExercise" class="w-6 h-6 accent-brand" />
+                    Suivi GPS
                   </label>
-                  <span v-if="item.enableGps && item === effortExercise && GPS_STATUS[gpsStatus]" :class="GPS_STATUS[gpsStatus].class" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                  <span v-if="item.enableGps && item === effortExercise && GPS_STATUS[gpsStatus]" :class="GPS_STATUS[gpsStatus].class" class="text-sm font-medium px-3 py-1 rounded-2xl">
                     {{ GPS_STATUS[gpsStatus].label }}
                   </span>
                 </div>
 
-                <div v-if="item.enableGps" class="grid grid-cols-3 gap-2 bg-slate-900 text-white p-3 rounded-xl text-center">
+                <dl v-if="item.enableGps" class="grid grid-cols-3 gap-2 p-4 rounded-2xl bg-brand text-white">
                   <div>
-                    <p class="text-[9px] uppercase font-bold text-slate-400">Distance</p>
-                    <p class="text-sm font-extrabold text-emerald-400 font-mono">{{ (item.distance_km || 0).toFixed(2) }} <span class="text-[10px]">km</span></p>
+                    <dt class="text-sm text-brand-muted">Distance</dt>
+                    <dd class="text-xl font-semibold tabular-nums">{{ (item.distance_km || 0).toFixed(2) }} <span class="text-sm font-normal">km</span></dd>
                   </div>
                   <div>
-                    <p class="text-[9px] uppercase font-bold text-slate-400">Vitesse instantanée</p>
-                    <p class="text-sm font-extrabold text-amber-400 font-mono">{{ (item.currentSpeed || 0).toFixed(1) }} <span class="text-[10px]">km/h</span></p>
+                    <dt class="text-sm text-brand-muted">Vitesse</dt>
+                    <dd class="text-xl font-semibold tabular-nums">{{ (item.currentSpeed || 0).toFixed(1) }} <span class="text-sm font-normal">km/h</span></dd>
                   </div>
-                  <div>
-                    <template v-if="item.gpsActivity === 'BIKE'">
-                      <p class="text-[9px] uppercase font-bold text-slate-400">Vitesse moy.</p>
-                      <p class="text-sm font-extrabold text-indigo-400 font-mono">{{ (item.avgSpeed || 0).toFixed(1) }} <span class="text-[10px]">km/h</span></p>
-                    </template>
-                    <template v-else>
-                      <p class="text-[9px] uppercase font-bold text-slate-400">Allure moy.</p>
-                      <p class="text-sm font-extrabold text-indigo-400 font-mono">{{ item.avgPace || '--' }} <span class="text-[10px]">/km</span></p>
-                    </template>
+                  <div v-if="item.gpsActivity === 'BIKE'">
+                    <dt class="text-sm text-brand-muted">Moyenne</dt>
+                    <dd class="text-xl font-semibold tabular-nums">{{ (item.avgSpeed || 0).toFixed(1) }} <span class="text-sm font-normal">km/h</span></dd>
                   </div>
-                </div>
+                  <div v-else>
+                    <dt class="text-sm text-brand-muted">Allure</dt>
+                    <dd class="text-xl font-semibold tabular-nums">{{ item.avgPace || '--' }} <span class="text-sm font-normal">/km</span></dd>
+                  </div>
+                </dl>
 
-                <div class="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
-                  <div>
-                    <label class="block text-[10px] font-bold text-gray-400 uppercase">Durée (min)</label>
-                    <input v-model.number="item.duration_minutes" type="number" step="0.5" class="w-full bg-gray-50 border border-gray-200 py-1 px-2 rounded-lg text-center text-xs font-bold text-gray-800 outline-none focus:border-indigo-500" />
-                  </div>
-                  <div>
-                    <label class="block text-[10px] font-bold text-gray-400 uppercase">Distance (km)</label>
-                    <input v-model.number="item.distance_km" type="number" step="0.1" class="w-full bg-gray-50 border border-gray-200 py-1 px-2 rounded-lg text-center text-xs font-bold text-gray-800 outline-none focus:border-indigo-500" />
-                  </div>
+                <div class="grid grid-cols-2 gap-3">
+                  <label><span class="label">Durée (min)</span><input v-model.number="item.duration_minutes" type="number" step="0.5" inputmode="decimal" class="field" /></label>
+                  <label><span class="label">Distance (km)</span><input v-model.number="item.distance_km" type="number" step="0.1" inputmode="decimal" class="field" /></label>
                 </div>
               </div>
 
-              <!-- CAS 2 : Exercice de Musculation classique -->
+              <!-- Musculation -->
               <div v-else class="space-y-2">
-                <!-- BANDEAU DE SUGGESTION DU COACH -->
-				<div v-if="item.showAiSuggestion && item.aiRecommendation" class="bg-purple-50 border border-purple-200 p-3 rounded-xl flex items-center justify-between gap-3 shadow-2xs">
-				  <div class="flex items-center gap-2 text-xs text-purple-900">
-					<span>✨</span>
-					<div>
-					  <span class="font-bold">Conseil du coach :</span> {{ item.aiRecommendation.text }}
-					</div>
-				  </div>
-				  <div class="flex items-center gap-1.5 flex-shrink-0">
-					<button @click="applyAiSuggestion(item)" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition active:scale-95 cursor-pointer">
-					  Appliquer
-					</button>
-					<button @click="dismissAiSuggestion(item)" class="text-purple-400 hover:text-purple-700 font-bold px-2 py-1.5 text-xs transition cursor-pointer" title="Ignorer">
-					  ✕
-					</button>
-				  </div>
-				</div>
-
-                <div class="grid grid-cols-12 gap-2 text-[10px] uppercase font-bold text-gray-400 px-1">
-                  <span class="col-span-2 text-center">Série</span>
-                  <span class="col-span-4 text-center">Poids (kg)</span>
-                  <span class="col-span-4 text-center">Répétitions</span>
-                  <span class="col-span-2 text-center">Valider</span>
-                </div>
-
-                <div 
-                  v-for="(set, sIndex) in item.setsList" 
-                  :key="sIndex"
-                  :class="set.completed ? 'bg-emerald-50/80 border-emerald-200' : 'bg-white border-gray-200'"
-                  class="grid grid-cols-12 gap-2 items-center p-2 rounded-xl border transition shadow-2xs"
-                >
-                  <span class="col-span-2 text-center font-bold text-xs text-gray-500">
-                    #{{ sIndex + 1 }}
-                  </span>
-
-                  <div class="col-span-4">
-                    <input v-model.number="set.weight" type="number" step="0.5" placeholder="–" class="w-full bg-gray-50 border border-gray-200 py-1.5 px-2 rounded-lg text-center text-xs font-bold text-gray-800 outline-none focus:border-indigo-500" />
-                  </div>
-
-                  <div class="col-span-4">
-                    <input v-model.number="set.reps" type="number" placeholder="0" class="w-full bg-gray-50 border border-gray-200 py-1.5 px-2 rounded-lg text-center text-xs font-bold text-gray-800 outline-none focus:border-indigo-500" />
-                  </div>
-
-                  <div class="col-span-2 flex justify-center">
-                    <button 
-                      @click="completeSet(block, item, set)"
-                      :class="set.completed ? 'bg-emerald-600 text-white shadow-sm' : 'bg-gray-100 text-gray-400 hover:text-emerald-600 border border-gray-200'"
-                      class="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs transition active:scale-95 cursor-pointer"
-                    >
-                      ✓
-                    </button>
+                <div v-if="item.showAiSuggestion && item.aiRecommendation" class="p-4 rounded-3xl bg-ink text-white">
+                  <p><span class="font-semibold">Conseil du coach :</span> {{ item.aiRecommendation.text }}</p>
+                  <div class="flex gap-2 mt-3">
+                    <button @click="applyAiSuggestion(item)" class="btn-mint flex-1">Appliquer</button>
+                    <button @click="dismissAiSuggestion(item)" class="btn hover:bg-white/15">Ignorer</button>
                   </div>
                 </div>
-                
-                <button @click="addSet(item)" class="w-full py-2 bg-white hover:bg-gray-100 text-gray-600 font-bold text-xs rounded-xl border border-gray-200 transition cursor-pointer">
-                  + Ajouter une série
+                <button v-else @click="fetchSingleAiSuggestion(item)" :disabled="item.isLoadingAi" class="btn w-full bg-brand-muted hover:bg-white text-brand">
+                  {{ item.isLoadingAi ? 'Analyse en cours...' : 'Demander conseil au coach' }}
                 </button>
+
+                <div class="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_48px] gap-2 px-3 pt-1 text-sm text-ink-soft text-center" aria-hidden="true">
+                  <span></span><span>Poids (kg)</span><span>Répétitions</span><span></span>
+                </div>
+                <div
+                  v-for="(set, sIndex) in item.setsList"
+                  :key="sIndex"
+                  class="grid grid-cols-[24px_minmax(0,1fr)_minmax(0,1fr)_48px] gap-2 items-center p-3 rounded-3xl bg-white"
+                >
+                  <span class="text-lg font-semibold text-ink-soft text-center">{{ sIndex + 1 }}</span>
+                  <input v-model.number="set.weight" type="number" step="0.5" inputmode="decimal" placeholder="–" :aria-label="`Poids de la série ${sIndex + 1}`" class="field !px-1 text-center !text-xl !font-semibold" />
+                  <input v-model.number="set.reps" type="number" inputmode="numeric" placeholder="0" :aria-label="`Répétitions de la série ${sIndex + 1}`" class="field !px-1 text-center !text-xl !font-semibold" />
+                  <button
+                    @click="completeSet(block, item, set)"
+                    :aria-pressed="set.completed"
+                    :aria-label="`Valider la série ${sIndex + 1}`"
+                    class="btn-icon border-2 border-mint"
+                    :class="set.completed ? 'bg-mint text-ink' : 'text-brand'"
+                  >
+                    <AppIcon name="check" stroke-width="3" />
+                  </button>
+                </div>
+
+                <button @click="addSet(item)" class="w-full min-h-[44px] font-semibold text-brand hover:underline">Ajouter une série</button>
               </div>
-
             </div>
-
-          </div>
+          </section>
         </div>
 
-        <div class="pt-4 border-t mt-3 flex-shrink-0">
-          <button @click="finishWorkout" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl shadow-lg active:scale-95 transition text-sm cursor-pointer">
-            Enregistrer et terminer 🎉
-          </button>
-        </div>
+        <footer class="shrink-0 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <button @click="finishWorkout" class="btn-primary w-full min-h-[56px] text-lg">Enregistrer et terminer</button>
+        </footer>
 
-        <!-- BANDEAU / MODALE D'ALARME ACTIVE -->
-        <div v-if="isAlarmRinging" class="absolute inset-x-0 bottom-0 bg-red-600 text-white p-4 rounded-b-2xl shadow-2xl flex items-center justify-between z-50 animate-bounce">
-          <div class="flex items-center gap-3">
-            <span class="text-2xl">⏰</span>
-            <div>
-              <p class="font-bold text-sm">{{ alarmMessage }}</p>
-              <p class="text-xs text-red-100">Préparez la suite</p>
-            </div>
-          </div>
-          <button @click="stopAlarm" class="bg-white text-red-600 font-extrabold px-4 py-2.5 rounded-xl shadow hover:bg-red-50 active:scale-95 transition text-xs uppercase tracking-wider cursor-pointer">
-            🛑 Arrêter
-          </button>
-        </div>
-
+        <AlarmBanner v-if="isAlarmRinging" :message="alarmMessage" hint="Prépare la suite" class="absolute inset-x-0 bottom-0 z-10" @stop="stopAlarm" />
       </div>
     </div>
 
@@ -419,6 +295,9 @@
 
 <script setup>
 import { ref, shallowRef, markRaw, computed, onMounted, onUnmounted } from 'vue'
+import AlarmBanner from '../components/AlarmBanner.vue'
+import AppIcon from '../components/AppIcon.vue'
+import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
@@ -435,9 +314,12 @@ const activeWorkoutIdCache = ref(null)
 
 // Gestion du rappel de poids sur le Dashboard
 const showWeightReminder = ref(false)
+const firstName = ref('')
+const loading = ref(true)
 
 // Minuteur de Repos
 const restTimeRemaining = ref(0)
+const restDuration = ref(0)
 const isTimerActive = ref(false)
 let timerInterval = null
 
@@ -459,9 +341,9 @@ let alarmInterval = null
 const { gpsStatus, startTrack, endTrack, stopGps } = useGpsTracking()
 
 const GPS_STATUS = {
-  searching: { label: 'Recherche du signal…', class: 'bg-amber-100 text-amber-800 animate-pulse' },
+  searching: { label: 'Recherche du signal…', class: 'bg-amber-100 text-amber-800' },
   weak: { label: 'Signal faible', class: 'bg-amber-100 text-amber-800' },
-  ok: { label: 'En direct 📡', class: 'bg-emerald-100 text-emerald-800 animate-pulse' },
+  ok: { label: 'En direct', class: 'bg-mint text-ink' },
   denied: { label: 'Localisation refusée : autorise-la dans le navigateur', class: 'bg-red-100 text-red-700' },
   unsupported: { label: 'GPS indisponible sur cet appareil', class: 'bg-red-100 text-red-700' }
 }
@@ -751,6 +633,7 @@ const startRestTimer = (seconds, onEnd = () => triggerAlarm("Repos terminé, c'e
 
   const targetTime = Date.now() + safeSeconds * 1000
   restTimeRemaining.value = safeSeconds
+  restDuration.value = safeSeconds
   isTimerActive.value = true
 
   timerInterval = setInterval(() => {
@@ -797,10 +680,11 @@ const workoutToDelete = ref(null)
 const checkWeightReminder = async (userId) => {
   const { data: profile } = await supabase
     .from('profiles')
-    .select('track_weight')
+    .select('track_weight, first_name')
     .eq('id', userId)
     .single()
 
+  firstName.value = profile?.first_name || ''
   if (!profile || !profile.track_weight) return
 
   const { data: measurements } = await supabase
@@ -837,6 +721,7 @@ const fetchDashboardData = async () => {
     .select(`id, workout_id, workout_title, scheduled_date, status, workouts ( title )`)
     .eq('user_id', user.id)
 
+  loading.value = false
   if (error || !schedData) return
 
   // workout_id est vide quand le modèle a été supprimé après la séance
@@ -873,7 +758,7 @@ const rollingDays = computed(() => {
   const distanceToMonday = currentDayOfWeek === 0 ? -6 : 1 - currentDayOfWeek
   const startOfWeek = new Date(today)
   startOfWeek.setDate(today.getDate() + distanceToMonday + (weekOffset.value * 7))
-  const todayStr = today.toISOString().split('T')[0]
+  const todayStr = today.toLocaleDateString('sv-SE') // AAAA-MM-JJ, heure locale
 
   for (let i = 0; i < 7; i++) {
     const d = new Date(startOfWeek)
@@ -903,7 +788,40 @@ const weekRangeLabel = computed(() => {
   if (rollingDays.value.length === 0) return ''
   const first = rollingDays.value[0]
   const last = rollingDays.value[6]
-  return `${first.dayNumber} au ${last.dayNumber} ${new Date().toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })}`
+  return `${first.dayNumber} au ${last.dayNumber} ${new Date(`${last.dateStr}T12:00`).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })}`
+})
+
+// Jours avec séance, aujourd'hui en premier
+const agendaDays = computed(() => rollingDays.value
+  .filter(day => day.workouts.length > 0)
+  .sort((a, b) => b.isToday - a.isToday))
+
+const weekWorkouts = computed(() => rollingDays.value.flatMap(day => day.workouts))
+const weekDone = computed(() => weekWorkouts.value.filter(w => w.status === 'completed').length)
+
+const weekSummary = computed(() => {
+  const total = weekWorkouts.value.length
+  const when = weekOffset.value === 0 ? 'cette semaine' : 'sur la semaine'
+  if (total === 0) return `Aucune séance ${when}`
+  return `${weekDone.value} séance${weekDone.value > 1 ? 's' : ''} sur ${total} ${when}`
+})
+
+const workoutName = (workout) => workout?.workouts?.title || workout?.workout_title || "Séance d'entraînement"
+
+const dayClass = (day) => {
+  if (day.workouts.length > 0 && day.workouts.every(w => w.status === 'completed')) return 'bg-mint text-ink'
+  if (day.isToday) return 'bg-brand text-white'
+  return day.workouts.length > 0 ? 'bg-brand-muted text-ink' : 'text-ink-soft'
+}
+
+const activeTitle = computed(() => workoutName(scheduledWorkouts.value.find(w => w.id === activeScheduledId.value)))
+
+// Avancement de la séance : une unité par série ou par effort de cardio
+const sessionProgress = computed(() => {
+  const units = executionBlocks.value.flatMap(block =>
+    block.exercises.flatMap(ex => ex.is_cardio ? [ex.completed] : ex.setsList.map(set => set.completed))
+  )
+  return { done: units.filter(Boolean).length, total: units.length }
 })
 
 // Suggestion de charge calculée par le moteur de règles (double progression), sans IA

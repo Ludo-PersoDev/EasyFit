@@ -1,280 +1,138 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-4 sm:p-8 flex flex-col items-center">
-    <!-- CONTENEUR LARGEUR PC OPTIMISÉ (max-w-4xl) -->
-    <div class="w-full max-w-md md:max-w-4xl lg:max-w-5xl bg-white sm:bg-transparent md:p-2 sm:shadow-none">
-      
-      <!-- En-tête -->
-      <div class="flex justify-between items-center mb-6 bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
-        <h2 class="text-xl sm:text-2xl font-bold text-gray-800">
-          {{ isEditing ? '✏️ Modifier la séance' : '✨ Créer une nouvelle séance' }}
-        </h2>
-		<router-link to="/workoutlist" class="text-xs sm:text-sm text-gray-600 hover:text-gray-900 font-bold bg-gray-100 px-3.5 py-2 rounded-xl transition">
-          ← Revenir aux Séances
-        </router-link>
-        <router-link to="/dashboard" class="text-xs sm:text-sm text-gray-600 hover:text-gray-900 font-bold bg-gray-100 px-3.5 py-2 rounded-xl transition">
-          ← Retour Accueil
-        </router-link>
+  <div class="min-h-dvh px-4 pt-4 sm:px-8 sm:pt-8 pb-32">
+    <div class="w-full max-w-4xl mx-auto space-y-6">
+
+      <header class="flex items-center gap-2">
+        <router-link to="/workoutlist" aria-label="Revenir aux séances" class="btn-icon -ml-2 text-brand hover:bg-brand-soft"><AppIcon name="left" /></router-link>
+        <h1 class="text-[28px] sm:text-4xl font-semibold tracking-tight leading-tight">{{ isEditing ? 'Modifier la séance' : 'Nouvelle séance' }}</h1>
+      </header>
+
+      <div>
+        <label for="workout-title" class="label">Titre</label>
+        <input id="workout-title" v-model="workoutTitle" type="text" placeholder="Ex : Haut du corps, force" class="field" />
       </div>
 
-      <!-- Saisie du titre de la séance -->
-      <div class="mb-6 bg-white p-5 rounded-2xl shadow-sm border border-gray-200">
-        <label class="text-xs text-gray-400 block mb-1.5 font-bold uppercase tracking-wider">Titre de la séance</label>
-        <input v-model="workoutTitle" type="text" placeholder="ex: Haut du corps - Force" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm sm:text-base font-bold text-gray-800 outline-none focus:border-indigo-500 transition" />
-      </div>
+      <!-- Blocs d'exercices -->
+      <section
+        v-for="(block, bIndex) in exerciseBlocks"
+        :key="bIndex"
+        class="rounded-[30px]"
+        :class="{ 'p-3 bg-brand': block.isSupersetGroup }"
+      >
+        <p v-if="block.isSupersetGroup" class="px-2 pt-1 pb-3 text-white"><span class="text-lg font-semibold">Superset</span>, {{ block.exercises.length }} exercices enchaînés</p>
 
-      <!-- Liste des blocs d'exercices -->
-      <div class="space-y-4 mb-6">
-        <div 
-          v-for="(block, bIndex) in exerciseBlocks" 
-          :key="bIndex"
-          :class="block.isSupersetGroup ? 'bg-indigo-50/40 border-indigo-300 ring-1 ring-indigo-200' : 'bg-white border-gray-200'"
-          class="p-5 rounded-2xl shadow-sm border space-y-4 relative transition-all"
-        >
-          <!-- Badge Superset si le bloc en contient plusieurs -->
-          <div v-if="block.isSupersetGroup" class="flex items-center justify-between border-b border-indigo-200 pb-3">
-            <span class="text-xs font-extrabold bg-indigo-600 text-white px-3 py-1 rounded-lg uppercase tracking-wider flex items-center gap-1.5">
-              ⚡ Bloc Superset
-            </span>
-            <span class="text-xs font-bold text-indigo-700 bg-indigo-100 px-3 py-1 rounded-full">
-              {{ block.exercises.length }} exercices enchaînés
-            </span>
-          </div>
+        <div class="grid gap-3" :class="{ 'md:grid-cols-2': block.isSupersetGroup }">
+          <article v-for="(elem, subIndex) in block.exercises" :key="elem.originalIndex" class="p-4 rounded-3xl bg-brand-soft space-y-4">
+            <div class="flex items-center gap-2">
+              <h2 class="flex-1 min-w-0 pl-1 text-xl font-semibold leading-tight break-words">{{ elem.item.exercise_name || `Exercice ${elem.originalIndex + 1}` }}</h2>
+              <button @click="removeExerciseRow(elem.originalIndex)" :aria-label="`Supprimer ${elem.item.exercise_name || 'cet exercice'}`" title="Supprimer" class="btn-icon text-brand hover:bg-brand-muted"><AppIcon name="trash" /></button>
+            </div>
 
-          <!-- CONTENEUR DES EXERCICES : GRILLE RESPONSIVE PC -->
-          <!-- Si pas superset : 1 colonne propre. Si superset : 2 colonnes côte à côte sur PC ! -->
-          <div 
-            class="grid gap-4 items-start"
-            :class="block.isSupersetGroup ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-2'"
-          >
-            <div 
-              v-for="(elem, subIndex) in block.exercises" 
-              :key="elem.originalIndex" 
-              class="space-y-4 p-4 bg-white rounded-xl border border-gray-200 shadow-sm relative h-full flex flex-col justify-between"
-            >
-              <div>
-                <!-- En-tête de l'exercice -->
-                <div class="flex justify-between items-center mb-3">
-                  <span class="font-bold text-indigo-600 text-sm sm:text-base">
-                    #{{ bIndex + 1 }}.{{ subIndex + 1 }} {{ elem.item.exercise_name || 'Exercice non défini' }}
-                  </span>
-                  <button @click="removeExerciseRow(elem.originalIndex)" class="text-red-400 hover:text-red-600 text-xs font-bold transition bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border border-red-100">
-                    Supprimer
-                  </button>
-                </div>
-
-                <!-- Bouton Choix d'exercice -->
-                <button 
-                  v-if="!elem.item.exercise_name" 
-                  @click="openExerciseModal(elem.originalIndex)" 
-                  class="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium py-2.5 rounded-xl text-sm mb-3 transition border border-indigo-200 border-dashed"
-                >
-                  🔍 Choisir un exercice
-                </button>
-                <div v-else class="flex items-center justify-between mb-4 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
-                  <button 
-                    @click="openExerciseModal(elem.originalIndex)" 
-                    class="text-xs font-bold text-indigo-600 hover:text-indigo-800 underline block"
-                  >
-                    Changer d'exercice
-                  </button>
-                  
-                  <!-- Sélecteur manuel Type (Muscu vs Cardio) -->
-                  <div class="flex bg-white p-0.5 rounded-lg border border-gray-200 text-xs font-bold shadow-xs">
-                    <button 
-                      @click="elem.item.is_cardio = false" 
-                      :class="!elem.item.is_cardio ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500'" 
-                      class="px-3 py-1.5 rounded-md transition"
-                    >
-                      Muscu
-                    </button>
-                    <button 
-                      @click="setCardio(elem.item)" 
-                      :class="elem.item.is_cardio ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500'" 
-                      class="px-3 py-1.5 rounded-md transition"
-                    >
-                      Cardio
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Formulaire Cardio -->
-                <div v-if="elem.item.is_cardio" class="space-y-3">
-                  <div class="grid grid-cols-2 gap-3">
-                    <div>
-                      <label class="text-xs text-gray-400 block mb-1 font-bold">Durée (min)</label>
-                      <input v-model.number="elem.item.duration_minutes" type="number" step="0.5" placeholder="ex: 30" class="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none focus:border-indigo-500 font-bold" />
-                    </div>
-                    <div>
-                      <label class="text-xs text-gray-400 block mb-1 font-bold">Distance (km)</label>
-                      <input v-model.number="elem.item.distance_km" type="number" step="0.1" placeholder="ex: 5" class="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none focus:border-indigo-500 font-bold" />
-                    </div>
-                  </div>
-
-                  <!-- Option Suivi GPS -->
-                  <div class="pt-1 flex items-center gap-2.5 bg-emerald-50/60 p-3 rounded-xl border border-emerald-100">
-                    <input type="checkbox" v-model="elem.item.enable_gps" :id="'gps-'+elem.originalIndex" class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 cursor-pointer" />
-                    <label :for="'gps-'+elem.originalIndex" class="text-xs font-bold text-emerald-800 cursor-pointer select-none flex items-center gap-1">
-                      🛰️ Activer le suivi GPS automatique
-                    </label>
-                  </div>
-
-                  <!-- Case à cocher Superset / Enchaînement -->
-                  <div v-if="elem.originalIndex > 0" class="pt-1 flex items-center gap-2.5">
-                    <input type="checkbox" v-model="elem.item.is_superset" :id="'superset-'+elem.originalIndex" class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer" />
-                    <label :for="'superset-'+elem.originalIndex" class="text-xs font-bold text-indigo-600 cursor-pointer select-none">
-                      Lier en enchaînement / bloc 🔗
-                    </label>
-                  </div>
-                </div>
-
-                <!-- Formulaire Musculation -->
-                <div v-else class="space-y-3">
-                  <div class="grid grid-cols-2 gap-3">
-                    <div>
-                      <label class="text-xs text-gray-400 block mb-1 font-bold">Séries</label>
-                      <input v-model.number="elem.item.sets" type="number" placeholder="ex: 3" class="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none focus:border-indigo-500 font-bold text-gray-800" />
-                    </div>
-                    <div>
-                      <label class="text-xs text-gray-400 block mb-1 font-bold">Répétitions</label>
-                      <input v-model.number="elem.item.reps" type="number" placeholder="ex: 10" class="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none focus:border-indigo-500 font-bold text-gray-800" />
-                    </div>
-                  </div>
-
-                  <!-- Case à cocher Superset -->
-                  <div v-if="elem.originalIndex > 0" class="pt-1 flex items-center gap-2.5">
-                    <input type="checkbox" v-model="elem.item.is_superset" :id="'superset-'+elem.originalIndex" class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer" />
-                    <label :for="'superset-'+elem.originalIndex" class="text-xs font-bold text-indigo-600 cursor-pointer select-none">
-                      Lier en Superset avec le précédent 🔗
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Champ Repos (affiché uniquement sous le dernier exercice du bloc) -->
-              <div v-if="subIndex === block.exercises.length - 1" class="pt-3 border-t border-gray-100 mt-3 space-y-2.5">
-                <div v-if="elem.item.is_cardio" class="flex items-center gap-2">
-                  <input type="checkbox" v-model="elem.item.has_rest" :id="'has-rest-'+elem.originalIndex" class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer" />
-                  <label :for="'has-rest-'+elem.originalIndex" class="text-xs font-bold text-indigo-600 cursor-pointer select-none">
-                    ⏱️ Temps de récupération / repos (fractionné)
-                  </label>
-                </div>
-                <div v-else class="text-xs font-bold text-gray-500">
-                  ⏱️ Temps de repos après ce bloc
-                </div>
-
-                <!-- Sélecteur Minutes / Secondes ergonomique -->
-                <div v-if="!elem.item.is_cardio || elem.item.has_rest" class="grid grid-cols-2 gap-2 bg-indigo-50/60 p-3 rounded-xl border border-indigo-100">
-                  <div>
-                    <label class="text-[10px] uppercase font-extrabold text-gray-400 block mb-1">Minutes</label>
-                    <select 
-                      v-model.number="elem.item.rest_minutes" 
-                      @change="updateRestSeconds(elem.item)"
-                      class="w-full bg-white border border-gray-200 p-2 rounded-lg text-sm font-bold text-gray-700 outline-none focus:border-indigo-500"
-                    >
-                      <option v-for="m in [0, 1, 2, 3, 4, 5, 10]" :key="m" :value="m">{{ m }} min</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="text-[10px] uppercase font-extrabold text-gray-400 block mb-1">Secondes</label>
-                    <select 
-                      v-model.number="elem.item.rest_secs_part" 
-                      @change="updateRestSeconds(elem.item)"
-                      class="w-full bg-white border border-gray-200 p-2 rounded-lg text-sm font-bold text-gray-700 outline-none focus:border-indigo-500"
-                    >
-                      <option v-for="s in [0, 15, 30, 45]" :key="s" :value="s">{{ s }} sec</option>
-                    </select>
-                  </div>
-                </div>
+            <button v-if="!elem.item.exercise_name" @click="openExerciseModal(elem.originalIndex)" class="btn-primary w-full">
+              <AppIcon name="search" />
+              Choisir un exercice
+            </button>
+            <div v-else class="flex flex-wrap items-center gap-2">
+              <button @click="openExerciseModal(elem.originalIndex)" class="btn !px-4 bg-white hover:bg-brand-muted text-brand">Changer</button>
+              <div class="flex-1 grid grid-cols-2 p-1 rounded-full bg-white">
+                <button @click="elem.item.is_cardio = false" :aria-pressed="!elem.item.is_cardio" :class="!elem.item.is_cardio ? 'bg-brand text-white' : 'text-brand'" class="min-h-[44px] px-1 rounded-full font-semibold transition">Muscu</button>
+                <button @click="setCardio(elem.item)" :aria-pressed="elem.item.is_cardio" :class="elem.item.is_cardio ? 'bg-brand text-white' : 'text-brand'" class="min-h-[44px] px-1 rounded-full font-semibold transition">Cardio</button>
               </div>
             </div>
-          </div>
+
+            <template v-if="elem.item.is_cardio">
+              <div class="grid grid-cols-2 gap-3">
+                <label><span class="label">Durée (min)</span><input v-model.number="elem.item.duration_minutes" type="number" step="0.5" inputmode="decimal" placeholder="Ex : 30" class="field !bg-white" /></label>
+                <label><span class="label">Distance (km)</span><input v-model.number="elem.item.distance_km" type="number" step="0.1" inputmode="decimal" placeholder="Ex : 5" class="field !bg-white" /></label>
+              </div>
+              <label class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                    <input type="checkbox" v-model="elem.item.enable_gps" class="w-6 h-6 shrink-0 accent-brand" />
+                    <span>Suivi GPS</span>
+                  </label>
+            </template>
+            <div v-else class="grid grid-cols-2 gap-3">
+              <label><span class="label">Séries</span><input v-model.number="elem.item.sets" type="number" inputmode="numeric" placeholder="Ex : 3" class="field !bg-white" /></label>
+              <label><span class="label">Répétitions</span><input v-model.number="elem.item.reps" type="number" inputmode="numeric" placeholder="Ex : 10" class="field !bg-white" /></label>
+            </div>
+
+            <label v-if="elem.originalIndex > 0" class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                    <input type="checkbox" v-model="elem.item.is_superset" class="w-6 h-6 shrink-0 accent-brand" />
+                    <span>Enchaîner avec l'exercice précédent</span>
+                  </label>
+
+            <!-- Repos : uniquement après le dernier exercice du bloc -->
+            <div v-if="subIndex === block.exercises.length - 1">
+              <label v-if="elem.item.is_cardio" class="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                    <input type="checkbox" v-model="elem.item.has_rest" class="w-6 h-6 shrink-0 accent-brand" />
+                    <span>Temps de récupération (fractionné)</span>
+                  </label>
+              <p v-else class="label">Repos après ce bloc</p>
+              <div v-if="!elem.item.is_cardio || elem.item.has_rest" class="grid grid-cols-2 gap-3">
+                <select v-model.number="elem.item.rest_minutes" @change="updateRestSeconds(elem.item)" aria-label="Minutes de repos" class="field !bg-white">
+                  <option v-for="m in [0, 1, 2, 3, 4, 5, 10]" :key="m" :value="m">{{ m }} min</option>
+                </select>
+                <select v-model.number="elem.item.rest_secs_part" @change="updateRestSeconds(elem.item)" aria-label="Secondes de repos" class="field !bg-white">
+                  <option v-for="s in [0, 15, 30, 45]" :key="s" :value="s">{{ s }} s</option>
+                </select>
+              </div>
+            </div>
+          </article>
         </div>
-      </div>
+      </section>
 
-      <button @click="addExerciseRow" class="w-full py-3.5 bg-white border-2 border-dashed border-gray-300 hover:border-indigo-400 rounded-2xl text-gray-600 hover:text-indigo-600 font-bold mb-6 transition active:scale-95 shadow-xs">
-        + Ajouter un exercice
+      <button @click="addExerciseRow" class="btn-soft w-full min-h-[56px]">
+        <AppIcon name="plus" />
+        Ajouter un exercice
       </button>
+    </div>
 
-      <button @click="saveWorkout" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition text-base">
+    <!-- Enregistrement toujours accessible -->
+    <div class="fixed inset-x-0 bottom-0 z-40 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-white border-t border-brand-soft">
+      <button @click="saveWorkout" class="btn-primary flex w-full max-w-4xl mx-auto min-h-[56px] text-lg">
         {{ isEditing ? 'Mettre à jour la séance' : 'Enregistrer la séance' }}
       </button>
     </div>
 
-    <!-- BANDEAU / MODALE D'ALARME ACTIVE -->
-    <div v-if="isAlarmRinging" class="fixed inset-x-0 bottom-0 sm:bottom-6 sm:max-w-md sm:mx-auto bg-red-600 text-white p-4 sm:rounded-2xl shadow-2xl flex items-center justify-between z-50 animate-bounce">
-      <div class="flex items-center gap-3">
-        <span class="text-2xl">⏰</span>
-        <div>
-          <p class="font-bold text-sm">Temps de repos terminé !</p>
-          <p class="text-xs text-red-100">Reprenez l'entraînement</p>
-        </div>
-      </div>
-      <button @click="stopAlarm" class="bg-white text-red-600 font-extrabold px-4 py-2.5 rounded-xl shadow hover:bg-red-50 active:scale-95 transition text-xs uppercase tracking-wider">
-        🛑 Arrêter
-      </button>
-    </div>
+    <AlarmBanner v-if="isAlarmRinging" message="Temps de repos terminé !" hint="Reprends l'entraînement" class="fixed inset-x-0 bottom-0 z-50" @stop="stopAlarm" />
 
-    <!-- MODALE DE SÉLECTION D'EXERCICE -->
-    <div v-if="isModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50">
-      <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[85vh] flex flex-col p-6 shadow-2xl">
-        
-        <div class="flex justify-between items-center mb-4 border-b pb-3 flex-shrink-0">
-          <h3 class="font-bold text-lg text-gray-800">Sélectionner un exercice</h3>
-          <button @click="isModalOpen = false" class="text-gray-400 hover:text-gray-600 font-bold text-lg w-8 h-8 flex items-center justify-center rounded-full bg-gray-100">✕</button>
+    <!-- Choix d'un exercice -->
+    <div v-if="isModalOpen" class="overlay">
+      <div class="sheet flex flex-col h-[85dvh] !overflow-hidden !pb-0">
+        <div class="shrink-0 flex items-center gap-2 mb-4">
+          <button v-if="modalStep === 2" @click="modalStep = 1" aria-label="Changer de catégorie" class="btn-icon -ml-3 text-brand hover:bg-brand-soft"><AppIcon name="left" /></button>
+          <h3 class="flex-1 min-w-0 text-2xl font-semibold leading-tight first-letter:uppercase">{{ modalStep === 1 ? 'Choisir une catégorie' : selectedCategory }}</h3>
+          <button @click="isModalOpen = false" aria-label="Fermer" class="btn-icon bg-brand-soft text-brand"><AppIcon name="close" /></button>
         </div>
 
-        <!-- Étape 1 : Choix de la catégorie -->
-        <div v-if="modalStep === 1" class="space-y-3 overflow-y-auto flex-1 py-2">
-          <p class="text-xs text-gray-500 uppercase font-bold tracking-wider">1. Choisir la catégorie</p>
-          <div class="grid grid-cols-2 gap-3">
-            <button v-for="cat in availableCategories" :key="cat" @click="selectBodyCategory(cat)" class="p-4 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 transition text-left shadow-sm capitalize">
-              📁 {{ cat }}
-            </button>
+        <div v-if="modalStep === 1" class="flex-1 overflow-y-auto pb-6">
+          <div class="grid grid-cols-2 gap-2">
+            <button v-for="cat in availableCategories" :key="cat" @click="selectBodyCategory(cat)" class="min-h-[72px] px-4 py-3 rounded-2xl bg-brand-soft hover:bg-brand-muted text-left text-lg font-semibold text-brand leading-tight capitalize break-words transition">{{ cat }}</button>
           </div>
         </div>
 
-        <!-- Étape 2 : Liste des exercices -->
-        <div v-if="modalStep === 2" class="space-y-3 flex-1 flex flex-col overflow-hidden py-2">
-          <div class="flex items-center justify-between flex-shrink-0">
-            <p class="text-xs text-gray-500 uppercase font-bold tracking-wider">2. Exercices ({{ selectedCategory }})</p>
-            <button @click="modalStep = 1" class="text-xs text-indigo-600 hover:underline font-bold">← Changer de catégorie</button>
-          </div>
-
-          <input v-model="searchQuery" type="text" placeholder="Filtrer par nom..." class="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl text-sm outline-none focus:border-indigo-500 shadow-inner flex-shrink-0" />
-
-          <div v-if="availableSubGroups.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2 flex-shrink-0">
-            <button 
-              @click="selectMuscleGroup('')" 
-              :class="selectedGroup === '' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'" 
-              class="px-3 py-2 rounded-lg text-xs font-bold text-center transition shadow-sm border border-transparent"
-            >
-              Tout afficher
-            </button>
-            <button 
-              v-for="sub in availableSubGroups" 
-              :key="sub" 
-              @click="selectMuscleGroup(sub)" 
-              :class="selectedGroup === sub ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'" 
-              class="px-3 py-2 rounded-lg text-xs font-medium text-center transition shadow-sm border border-transparent capitalize hover:border-indigo-200"
-            >
-              {{ sub }}
-            </button>
-          </div>
-
-          <div class="overflow-y-auto flex-1 space-y-2 pr-1 mt-1">
-            <div v-for="item in filteredExercises" :key="item.id" @click="pickExercise(item)" class="p-3.5 bg-gray-50 hover:bg-indigo-50 hover:border-indigo-300 border border-gray-200 rounded-xl cursor-pointer transition flex justify-between items-center group">
-              <div>
-                <p class="font-bold text-sm text-gray-800 group-hover:text-indigo-900">{{ item.name }}</p>
-                <p class="text-xs text-gray-400 capitalize">{{ item.muscle_group || item.category || 'Général' }}</p>
-              </div>
-              <span class="text-indigo-600 font-bold text-sm bg-white px-3 py-1 rounded-lg shadow-sm border border-indigo-100">Sélectionner</span>
-            </div>
-            <div v-if="filteredExercises.length === 0" class="text-center py-12 text-gray-400 text-sm">
-              Aucun exercice trouvé.
+        <template v-if="modalStep === 2">
+          <div class="shrink-0 space-y-3 pb-3">
+            <input v-model="searchQuery" type="search" aria-label="Rechercher un exercice" placeholder="Rechercher" class="field" />
+            <div v-if="availableSubGroups.length > 0" class="flex gap-2 -mx-6 px-6 py-1 overflow-x-auto">
+              <button
+                v-for="sub in ['', ...availableSubGroups]"
+                :key="sub"
+                @click="selectMuscleGroup(sub)"
+                :aria-pressed="selectedGroup === sub"
+                class="shrink-0 min-h-[44px] px-4 rounded-full font-semibold capitalize transition"
+                :class="selectedGroup === sub ? 'bg-brand text-white' : 'bg-brand-soft text-brand'"
+              >{{ sub || 'Tous' }}</button>
             </div>
           </div>
-        </div>
 
+          <div class="flex-1 overflow-y-auto pb-6 space-y-2">
+            <button v-for="item in filteredExercises" :key="item.id" @click="pickExercise(item)" class="w-full px-4 py-3 rounded-2xl bg-brand-soft hover:bg-brand-muted text-left transition">
+              <span class="block font-semibold">{{ item.name }}</span>
+              <span class="block text-sm text-ink-soft capitalize">{{ item.muscle_group || item.category || 'Général' }}</span>
+            </button>
+            <p v-if="filteredExercises.length === 0" class="py-12 text-center text-ink-soft">Aucun exercice trouvé.</p>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -282,6 +140,8 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from 'vue'
+import AlarmBanner from '../components/AlarmBanner.vue'
+import AppIcon from '../components/AppIcon.vue'
 import { supabase } from '../lib/supabase'
 import { useRouter, useRoute } from 'vue-router'
 import { detectGpsActivity, shouldTrackGps } from '../lib/gps'
