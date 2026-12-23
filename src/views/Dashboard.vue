@@ -177,17 +177,31 @@
               <span class="text-xs font-extrabold font-mono">
                 {{ isFreeRunMode ? formatTime(effortElapsedSeconds) : formatTime(effortTimeRemaining) }}
               </span>
-              <button @click="stopEffortTimer" class="ml-1 text-amber-100 hover:text-white text-xs font-bold cursor-pointer" title="Arrêter / Valider l'effort">✓ Arrêter</button>
+              <button v-if="!chain" @click="stopEffortTimer" class="ml-1 text-amber-100 hover:text-white text-xs font-bold cursor-pointer" title="Arrêter / Valider l'effort">✓ Arrêter</button>
             </div>
 
             <div v-if="isTimerActive" class="bg-indigo-600 text-white px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-md animate-pulse">
               <span class="text-[10px] font-bold uppercase">⏳ Repos :</span>
               <span class="text-xs font-extrabold font-mono">{{ formatTime(restTimeRemaining) }}</span>
-              <button @click="stopRestTimer" class="ml-1 text-indigo-200 hover:text-white text-xs font-bold cursor-pointer">✕</button>
+              <button v-if="!chain" @click="stopRestTimer" class="ml-1 text-indigo-200 hover:text-white text-xs font-bold cursor-pointer">✕</button>
             </div>
           </div>
 
           <button @click="closeExecutionModal" class="text-gray-400 hover:text-gray-600 font-bold text-lg w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 cursor-pointer">✕</button>
+        </div>
+
+        <!-- Enchaînement du fractionné -->
+        <div v-if="chain" class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 flex items-center justify-between gap-2 flex-shrink-0">
+          <div class="min-w-0 text-xs text-amber-900">
+            <p class="font-extrabold truncate">
+              Étape {{ chainPosition }}/{{ chain.steps.length }} · {{ isTimerActive ? 'Repos' : chain.current.exercise.exercise_name }}
+            </p>
+            <p class="truncate">Ensuite : {{ chainNextLabel }}</p>
+          </div>
+          <div class="flex items-center gap-1.5 flex-shrink-0">
+            <button @click="skipChainStep" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-3 py-2 rounded-lg text-xs transition active:scale-95 cursor-pointer">Passer</button>
+            <button @click="stopChain" class="bg-white border border-amber-300 text-amber-800 font-bold px-3 py-2 rounded-lg text-xs transition active:scale-95 cursor-pointer">Arrêter</button>
+          </div>
         </div>
 
         <!-- Chargement -->
@@ -210,7 +224,7 @@
               <span class="text-[10px] font-bold text-indigo-500">Enchaîner les exercices sans repos intermédiaire</span>
             </div>
 
-            <div v-for="(item, exIndex) in block.exercises" :key="exIndex" class="space-y-3 pt-2 first:pt-0">
+            <div v-for="(item, exIndex) in block.exercises" :key="exIndex" :id="stepId(bIndex, exIndex)" class="space-y-3 pt-2 first:pt-0">
               <div class="flex justify-between items-center">
                 <span class="font-bold text-sm text-indigo-700">#{{ bIndex + 1 }}.{{ exIndex + 1 }} {{ item.exercise_name }}</span>
                 
@@ -252,10 +266,10 @@
 
                   <div class="flex items-center gap-2">
                     <button 
-                      @click="startCardioEffort(block, item)"
+                      @click="launchCardio(block, item)"
                       class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl text-xs font-bold shadow transition active:scale-95 flex items-center gap-1 cursor-pointer"
                     >
-                      <span>⏱️ Lancer chrono</span>
+                      <span>{{ intervalSteps(executionBlocks, item).length > 0 ? "▶️ Lancer l'enchaînement" : '⏱️ Lancer chrono' }}</span>
                     </button>
 
                     <button 
@@ -408,6 +422,7 @@ import { ref, shallowRef, markRaw, computed, onMounted, onUnmounted } from 'vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
+import { intervalSteps } from '../lib/intervals'
 import { useGpsTracking } from '../lib/useGpsTracking'
 
 const scheduledWorkouts = ref([])
@@ -473,15 +488,26 @@ const startGpsTrackingForExercise = (exercise) => {
 
     if (targetDistanceKm > 0 && track.distanceKm >= targetDistanceKm && !distanceAlertTriggered) {
       distanceAlertTriggered = true
-      triggerAlarm(`Objectif de ${targetDistanceKm} kilomètres atteint ! Continuez sur votre lancée !`)
+      const message = `Objectif de ${targetDistanceKm} kilomètres atteint ! Continuez sur votre lancée !`
+      if (chain.value) announce(message)
+      else triggerAlarm(message)
       exercise.completed = true
     }
   })
 }
 
-const playBeep = () => {
+// Créé au premier appui puis réutilisé : sans geste, le téléphone bloque le son.
+let audioCtx = null
+const unlockAudio = () => {
   try {
-    const audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)()
+    if (audioCtx.state === 'suspended') audioCtx.resume()
+  } catch (e) {}
+}
+
+const playBeep = () => {
+  unlockAudio()
+  try {
     const oscillator = audioCtx.createOscillator()
     const gainNode = audioCtx.createGain()
 
@@ -498,10 +524,7 @@ const playBeep = () => {
   } catch (e) {}
 }
 
-const triggerAlarm = (msg = "Temps de repos terminé !") => {
-  alarmMessage.value = msg
-  isAlarmRinging.value = true
-  
+const speak = (msg) => {
   try {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel()
@@ -510,6 +533,18 @@ const triggerAlarm = (msg = "Temps de repos terminé !") => {
       window.speechSynthesis.speak(utterance)
     }
   } catch (e) {}
+}
+
+// Annonce brève, sans alarme à couper : utilisée pendant l'enchaînement
+const announce = (msg) => {
+  playBeep()
+  speak(msg)
+}
+
+const triggerAlarm = (msg = "Temps de repos terminé !") => {
+  alarmMessage.value = msg
+  isAlarmRinging.value = true
+  speak(msg)
 
   playBeep()
 
@@ -530,6 +565,85 @@ const stopAlarm = () => {
       window.speechSynthesis.cancel()
     }
   } catch (e) {}
+}
+
+// Enchaînement du fractionné : { steps, current }, ou null hors enchaînement
+const chain = shallowRef(null)
+
+const stepId = (blockIndex, exerciseIndex) => `step-${blockIndex}-${exerciseIndex}`
+
+const chainPosition = computed(() => chain.value.steps.indexOf(chain.value.current) + 1)
+
+const nextChainStep = () => {
+  const { steps, current } = chain.value
+  return steps.slice(steps.indexOf(current) + 1).find(step => !step.exercise.completed)
+}
+
+// Le repos se règle sur le dernier exercice du bloc
+const restAfter = ({ block, exercise }) =>
+  block.exercises.indexOf(exercise) === block.exercises.length - 1 ? Number(exercise.defaultRest) || 0 : 0
+
+const chainNextLabel = computed(() => {
+  const next = nextChainStep()
+  if (!next) return 'fin du fractionné'
+  const rest = isTimerActive.value ? 0 : restAfter(chain.value.current)
+  return rest > 0 ? `repos de ${rest} s` : next.exercise.exercise_name
+})
+
+const launchCardio = (block, exercise) => {
+  unlockAudio()
+  const steps = intervalSteps(executionBlocks.value, exercise)
+  chain.value = null
+  if (steps.length > 0) startChainStep(steps, steps.find(step => step.exercise === exercise))
+  else startCardioEffort(block, exercise)
+}
+
+const startChainStep = (steps, step) => {
+  startCardioEffort(step.block, step.exercise)
+  chain.value = { steps, current: step }
+  announce(step.exercise.exercise_name)
+
+  const blockIndex = executionBlocks.value.indexOf(step.block)
+  const exerciseIndex = step.block.exercises.indexOf(step.exercise)
+  document.getElementById(stepId(blockIndex, exerciseIndex))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+const goToNextChainStep = () => {
+  const next = nextChainStep()
+  if (next) {
+    startChainStep(chain.value.steps, next)
+  } else {
+    chain.value = null
+    triggerAlarm('Fractionné terminé, bravo !')
+  }
+}
+
+// Fin d'une étape : repos s'il y en a un, sinon étape suivante
+const endChainStep = () => {
+  const rest = restAfter(chain.value.current)
+  if (rest > 0 && nextChainStep()) {
+    announce(`Repos, ${rest} secondes`)
+    startRestTimer(rest, goToNextChainStep)
+  } else {
+    goToNextChainStep()
+  }
+}
+
+const skipChainStep = () => {
+  if (isTimerActive.value) {
+    stopRestTimer()
+    goToNextChainStep()
+  } else {
+    chain.value.current.exercise.completed = true
+    stopEffortTimer()
+    endChainStep()
+  }
+}
+
+const stopChain = () => {
+  chain.value = null
+  stopRestTimer()
+  stopEffortTimer()
 }
 
 const startCardioEffort = (block, exercise) => {
@@ -585,11 +699,14 @@ const startCardioEffort = (block, exercise) => {
         exercise.completed = true
         endGpsTracking()
 
-        const exerciseIndex = block.exercises.indexOf(exercise)
-        const isLastExerciseInBlock = exerciseIndex === block.exercises.length - 1
-        const hasRest = isLastExerciseInBlock && exercise.defaultRest > 0
-        triggerAlarm(hasRest ? "Effort terminé ! C'est l'heure du repos." : 'Effort terminé ! Passez à la suite.')
-        if (hasRest) startRestTimer(exercise.defaultRest)
+        if (chain.value) {
+          endChainStep()
+          return
+        }
+
+        const rest = restAfter({ block, exercise })
+        triggerAlarm(rest > 0 ? "Effort terminé ! C'est l'heure du repos." : 'Effort terminé ! Passez à la suite.')
+        if (rest > 0) startRestTimer(rest)
       }
     }, 200)
   }
@@ -624,7 +741,7 @@ const stopEffortTimer = () => {
   stopAlarm()
 }
 
-const startRestTimer = (seconds) => {
+const startRestTimer = (seconds, onEnd = () => triggerAlarm("Repos terminé, c'est reparti !")) => {
   const safeSeconds = Number(seconds) > 0 ? Number(seconds) : 90
   
   if (timerInterval) {
@@ -647,7 +764,7 @@ const startRestTimer = (seconds) => {
       clearInterval(timerInterval)
       timerInterval = null
       isTimerActive.value = false
-      triggerAlarm("Repos terminé, c'est reparti !")
+      onEnd()
     }
   }, 200)
 }
@@ -669,8 +786,7 @@ const formatTime = (totalSeconds) => {
 }
 
 const closeExecutionModal = () => {
-  stopRestTimer()
-  stopEffortTimer()
+  stopChain()
   stopGps()
   isExecutionModalOpen.value = false
 }
@@ -1068,7 +1184,7 @@ const completeSet = (block, exercise, set) => {
   if (set.completed) {
     const exerciseIndex = block.exercises.indexOf(exercise)
     const isLastExerciseInBlock = exerciseIndex === block.exercises.length - 1
-    if (isLastExerciseInBlock) {
+    if (isLastExerciseInBlock && !chain.value) {
       startRestTimer(exercise.defaultRest || 90)
     }
   }
@@ -1084,8 +1200,7 @@ const addSet = (exercise) => {
 }
 
 const finishWorkout = async () => {
-  stopRestTimer()
-  stopEffortTimer()
+  stopChain()
   stopGps()
   
   const { data: { user } } = await supabase.auth.getUser()
@@ -1213,8 +1328,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  stopRestTimer()
-  stopEffortTimer()
+  stopChain()
   stopGps()
   stopAlarm()
 })
