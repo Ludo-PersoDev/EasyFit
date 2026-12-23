@@ -1,59 +1,49 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-4 sm:p-8 flex justify-center">
-    <div class="w-full max-w-2xl space-y-6">
-      
-      <div class="flex items-center justify-between bg-white p-6 rounded-3xl shadow-sm border border-gray-200">
-        <div>
-          <h1 class="text-xl sm:text-2xl font-bold text-gray-900">Mon Profil 👤</h1>
-          <p class="text-xs sm:text-sm text-gray-500">Gère tes informations personnelles et ton matériel</p>
-        </div>
-        <router-link 
-          to="/dashboard" 
-          class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition"
-        >
-          ← Retour
-        </router-link>
+  <div class="min-h-dvh">
+    <header class="bg-brand text-white rounded-b-[32px] px-4 pt-7 pb-8 sm:px-8">
+      <div class="max-w-3xl mx-auto">
+        <h1 class="text-[32px] sm:text-4xl font-semibold tracking-tight leading-tight">{{ form.firstName || 'Mon profil' }}</h1>
+        <p class="mt-1 text-brand-muted">Ces informations servent à adapter tes programmes.</p>
       </div>
+    </header>
 
-      <div v-if="loading" class="text-center py-12 text-gray-400 font-medium">
-        Chargement de ton profil...
-      </div>
+    <div v-if="loading" class="text-center py-16 text-ink-soft">Chargement de ton profil...</div>
 
-      <div v-else class="space-y-6">
-        
-        <!-- Informations Générales & Niveaux -->
-        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-200 space-y-6">
-          <h2 class="text-lg font-bold text-gray-800 border-b pb-3">Informations de base & Niveaux</h2>
+    <div v-else class="max-w-3xl mx-auto px-4 sm:px-8 pt-8 space-y-10">
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <section>
+        <h2 class="text-2xl font-semibold mb-4">Informations</h2>
+        <div class="grid grid-cols-1 min-[380px]:grid-cols-2 gap-4">
             <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Prénom</label>
-              <input v-model="form.firstName" type="text" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition" />
+              <label for="first-name" class="label">Prénom</label>
+              <input id="first-name" v-model="form.firstName" type="text" autocomplete="given-name" class="field" />
             </div>
-
             <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Date de naissance</label>
-              <input v-model="form.birthDate" type="date" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition" />
+              <label for="birth-date" class="label">Date de naissance</label>
+              <input id="birth-date" v-model="form.birthDate" type="date" autocomplete="bday" class="field" />
             </div>
-
             <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Genre</label>
-              <select v-model="form.gender" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition">
+              <label for="gender" class="label">Genre</label>
+              <select id="gender" v-model="form.gender" class="field">
                 <option value="">Ne pas préciser</option>
                 <option value="MALE">Homme</option>
                 <option value="FEMALE">Femme</option>
                 <option value="OTHER">Autre</option>
               </select>
             </div>
-
             <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Taille (cm)</label>
-              <input v-model.number="form.height" type="number" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition" />
+              <label for="height" class="label">Taille (cm)</label>
+              <input id="height" v-model.number="form.height" type="number" inputmode="numeric" class="field" />
             </div>
+        </div>
+      </section>
 
-            <div class="sm:col-span-2">
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Objectif principal</label>
-              <select v-model="form.goal" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition">
+      <section>
+        <h2 class="text-2xl font-semibold mb-4">Objectif et niveau</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-3">
+              <label for="goal" class="label">Objectif principal</label>
+              <select id="goal" v-model="form.goal" class="field">
                 <option value="HYPERTROPHY">Hypertrophie (Muscle)</option>
                 <option value="STRENGTH">Force</option>
                 <option value="WEIGHT_LOSS">Perte de poids</option>
@@ -61,200 +51,103 @@
                 <option value="ENDURANCE">Endurance / Cardio</option>
               </select>
             </div>
-
-            <!-- Niveaux de pratique -->
             <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Niveau Musculation</label>
-              <select v-model="form.levelStrength" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition">
+              <label for="level-strength" class="label">Musculation</label>
+              <select id="level-strength" v-model="form.levelStrength" class="field">
                 <option value="BEGINNER">Débutant</option>
                 <option value="INTERMEDIATE">Intermédiaire</option>
                 <option value="ADVANCED">Avancé</option>
               </select>
             </div>
-
             <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Niveau Cardio / Endurance</label>
-              <select v-model="form.levelCardio" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition">
+              <label for="level-cardio" class="label">Cardio et endurance</label>
+              <select id="level-cardio" v-model="form.levelCardio" class="field">
                 <option value="BEGINNER">Débutant</option>
                 <option value="INTERMEDIATE">Intermédiaire</option>
                 <option value="ADVANCED">Avancé</option>
               </select>
             </div>
-
-            <div class="sm:col-span-2">
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Niveau Mobilité</label>
-              <select v-model="form.levelMobility" class="w-full bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition">
+            <div>
+              <label for="level-mobility" class="label">Mobilité</label>
+              <select id="level-mobility" v-model="form.levelMobility" class="field">
                 <option value="BEGINNER">Débutant</option>
                 <option value="INTERMEDIATE">Intermédiaire</option>
                 <option value="ADVANCED">Avancé</option>
               </select>
             </div>
-          </div>
         </div>
+      </section>
 
-        <!-- Suivi du Poids Optionnel & Graphique -->
-        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-200 space-y-6">
-          <div class="flex items-center justify-between border-b pb-3">
-            <div>
-              <h2 class="text-lg font-bold text-gray-800">Suivi du poids ⚖️</h2>
-              <p class="text-xs text-gray-400">Optionnel : active ton suivi pour observer ta progression</p>
-            </div>
-            <label class="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" v-model="form.trackWeight" class="sr-only peer">
-              <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-            </label>
-          </div>
+      <!-- Suivi du poids -->
+      <section class="p-5 rounded-[30px] bg-brand-soft">
+        <label class="flex items-center justify-between gap-4 cursor-pointer">
+          <span>
+            <span class="block text-2xl font-semibold">Suivi du poids</span>
+            <span class="block text-ink-soft">Optionnel, une pesée par semaine</span>
+          </span>
+          <input type="checkbox" v-model="form.trackWeight" class="sr-only peer" />
+          <span class="relative w-14 h-8 shrink-0 rounded-full bg-white peer-checked:bg-brand peer-focus-visible:ring-4 peer-focus-visible:ring-brand-light/50 transition after:content-[''] after:absolute after:top-1 after:left-1 after:w-6 after:h-6 after:rounded-full after:bg-brand-light peer-checked:after:bg-mint peer-checked:after:translate-x-6 after:transition"></span>
+        </label>
 
-          <div v-if="form.trackWeight" class="space-y-6">
-            <div>
-              <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block mb-1.5">Enregistrer une nouvelle pesée (kg)</label>
-              <div class="flex gap-3">
-                <input v-model.number="newWeightValue" type="number" step="0.1" placeholder="Ex: 75.5" class="flex-1 bg-gray-50 border border-gray-200 p-3.5 rounded-xl text-sm font-bold text-gray-800 outline-none focus:border-indigo-500 transition" />
-                <button @click="recordNewWeight" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3.5 rounded-xl text-sm transition shadow-sm active:scale-95">
-                  Ajouter ➕
-                </button>
-              </div>
-            </div>
-
-            <!-- Graphique d'évolution Chart.js -->
-            <div v-if="chartData.labels.length > 0" class="h-56 bg-gray-50 p-4 rounded-2xl border border-gray-200 flex flex-col justify-center">
-              <Line :data="chartData" :options="chartOptions" />
-            </div>
-            <div v-else class="text-xs text-gray-400 italic text-center py-4 bg-gray-50 rounded-2xl border border-gray-200">
-              Aucune pesée enregistrée pour le moment. Ajoute ta première valeur ci-dessus !
+        <div v-if="form.trackWeight" class="mt-5 space-y-5">
+          <div>
+            <label for="new-weight" class="label">Nouvelle pesée (kg)</label>
+            <div class="flex gap-3">
+              <input id="new-weight" v-model.number="newWeightValue" type="number" step="0.1" inputmode="decimal" placeholder="Ex : 75,5" class="field !bg-white flex-1 min-w-0" />
+              <button @click="recordNewWeight" class="btn-primary">Ajouter</button>
             </div>
           </div>
+          <div v-if="chartData.labels.length > 0" class="h-56 p-4 rounded-3xl bg-white">
+            <Line :data="chartData" :options="chartOptions" />
+          </div>
+          <p v-else class="text-ink-soft">Aucune pesée pour le moment.</p>
         </div>
+      </section>
 
-        <!-- Matériel Granulaire -->
-        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-200 space-y-4">
-          <h2 class="text-lg font-bold text-gray-800 border-b pb-3">Lieu d'entraînement & matériel</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div
+      <section class="space-y-6">
+        <fieldset>
+          <legend class="text-2xl font-semibold mb-4">Lieu d'entraînement</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <ChoiceCard
               v-for="loc in TRAINING_LOCATIONS"
               :key="loc.value"
-              @click="form.trainingLocation = loc.value"
-              :class="form.trainingLocation === loc.value ? 'border-indigo-600 bg-indigo-50/50' : 'border-gray-200 bg-white'"
-              class="p-3 rounded-xl border-2 cursor-pointer transition flex items-center justify-between"
-            >
-              <span class="text-xs font-bold text-gray-800">{{ loc.icon }} {{ loc.label }}</span>
-              <span v-if="form.trainingLocation === loc.value" class="text-xs text-indigo-600 font-bold">✓</span>
-            </div>
+              name="training-location"
+              :label="loc.label"
+              :desc="loc.desc"
+              :checked="form.trainingLocation === loc.value"
+              @select="form.trainingLocation = loc.value"
+            />
           </div>
-          <p v-if="form.trainingLocation === 'GYM'" class="text-xs text-gray-500">En salle, tout le matériel est considéré comme disponible.</p>
-          <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div 
-              v-for="eq in visibleEquipment" 
+        </fieldset>
+        <p v-if="form.trainingLocation === 'GYM'" class="text-ink-soft">En salle, tout le matériel est considéré comme disponible.</p>
+        <fieldset v-else>
+          <legend class="text-2xl font-semibold mb-4">Matériel</legend>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <ChoiceCard
+              v-for="eq in visibleEquipment"
               :key="eq.value"
-              @click="toggleEquipment(eq.value)"
-              :class="form.equipment.includes(eq.value) ? 'border-indigo-600 bg-indigo-50/50' : 'border-gray-200 bg-white'"
-              class="p-3 rounded-xl border-2 cursor-pointer transition flex items-center justify-between"
-            >
-              <span class="text-xs font-bold text-gray-800">{{ eq.label }}</span>
-              <span v-if="form.equipment.includes(eq.value)" class="text-xs text-indigo-600 font-bold">✓</span>
-            </div>
+              type="checkbox"
+              name="equipment"
+              :label="eq.label"
+              :checked="form.equipment.includes(eq.value)"
+              @select="toggleEquipment(eq.value)"
+            />
           </div>
-        </div>
+        </fieldset>
+      </section>
 
-        <!-- Santé & Contraintes Biomécaniques -->
-        <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-200 space-y-4">
-          <div class="flex justify-between items-center border-b pb-3">
-            <div>
-              <h2 class="text-lg font-bold text-gray-800">Santé & Biomécanique 🩺</h2>
-              <p class="text-xs text-gray-400">Gère tes sensibilités actuelles et tes anciens traumatismes</p>
-            </div>
-            <button @click="addInjury" class="text-xs bg-indigo-50 text-indigo-600 font-bold px-3 py-1 rounded-lg border border-indigo-100 hover:bg-indigo-100 transition">
-              + Ajouter
-            </button>
-          </div>
+      <section>
+        <h2 class="text-2xl font-semibold">Santé</h2>
+        <p class="mb-4 text-ink-soft">Tes sensibilités actuelles et tes anciens traumatismes</p>
+        <InjuryEditor :items="form.injuriesList" />
+      </section>
 
-          <div v-if="form.injuriesList.length === 0" class="text-xs text-gray-400 italic text-center py-4 bg-gray-50 rounded-2xl border border-gray-200">
-            Aucune sensibilité ou séquelle enregistrée. Tout va bien ! 🚀
-          </div>
-
-          <div v-for="(item, index) in form.injuriesList" :key="index" class="p-4 bg-gray-50 rounded-2xl border border-gray-200 space-y-3 relative">
-            <button @click="removeInjury(index)" class="absolute top-3 right-3 text-gray-400 hover:text-red-500 font-bold text-xs">✕</button>
-            
-            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <!-- Type -->
-              <div>
-                <label class="text-[10px] font-bold text-gray-500 uppercase">Type</label>
-                <select v-model="item.category" @change="onCategoryChange(item)" class="w-full bg-white border border-gray-200 p-2.5 rounded-xl text-xs font-bold text-gray-800 outline-none">
-                  <option value="INJURY">Blessure / Lésion</option>
-                  <option value="PAIN">Douleur / Gêne</option>
-                  <option value="MEDICAL">Condition médicale</option>
-                </select>
-              </div>
-
-              <!-- Zone -->
-              <div>
-                <label class="text-[10px] font-bold text-gray-500 uppercase">Zone</label>
-                <select v-model="item.zone" class="w-full bg-white border border-gray-200 p-2.5 rounded-xl text-xs font-bold text-gray-800 outline-none">
-                  <option disabled value="">Zone</option>
-                  <option v-for="z in zoneOptions" :key="z.value" :value="z.value">{{ z.label }}</option>
-                </select>
-              </div>
-
-              <!-- Côté -->
-              <div>
-                <label class="text-[10px] font-bold text-gray-500 uppercase">Côté</label>
-                <select v-model="item.side" class="w-full bg-white border border-gray-200 p-2.5 rounded-xl text-xs font-bold text-gray-800 outline-none">
-                  <option v-for="s in sideOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
-                </select>
-              </div>
-
-              <!-- Statut -->
-              <div>
-                <label class="text-[10px] font-bold text-gray-500 uppercase">Statut</label>
-                <select v-model="item.status" class="w-full bg-white border border-gray-200 p-2.5 rounded-xl text-xs font-bold text-gray-800 outline-none">
-                  <option v-for="st in statusOptions" :key="st.value" :value="st.value">{{ st.label }}</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Impact Biomécanique -->
-            <div>
-              <label class="text-[10px] font-bold text-gray-500 uppercase">Impact biomécanique & Consigne</label>
-              <select v-model="item.specificImpact" class="w-full bg-white border border-gray-200 p-2.5 rounded-xl text-xs font-bold text-gray-800 outline-none">
-                <template v-if="item.category === 'INJURY'">
-                  <option value="TENDINOPATHY">Tendinopathie (Éviter impacts et tensions excessives)</option>
-                  <option value="FRACTURE_REHAB">Fracture / Consolidation (Adapter charges et axes)</option>
-                  <option value="TEAR">Déchirure / Élongation</option>
-                  <option value="SPRAIN_SEQUELA">Instabilité chronique / Séquelle d'entorse</option>
-                </template>
-                <template v-else-if="item.category === 'PAIN'">
-                  <option value="CHRONIC_PAIN">Douleur chronique (Adapter l'amplitude)</option>
-                  <option value="STIFFNESS">Raideur structurelle (Insister sur la mobilité)</option>
-                  <option value="COMPENSATION">Zone de compensation biomécanique</option>
-                </template>
-                <template v-else>
-                  <option value="CHRONIC_FATIGUE">Fatigue chronique (Adapter le volume global)</option>
-                  <option value="MEDICAL_RESTRICTION">Restriction médicale spécifique</option>
-                </template>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- Actions -->
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-          <button 
-            @click="restartOnboarding" 
-            class="w-full sm:w-auto bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-6 py-3.5 rounded-2xl text-sm transition"
-          >
-            🔄 Refaire l'onboarding
-          </button>
-
-          <button 
-            @click="saveProfile" 
-            class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-8 py-3.5 rounded-2xl text-sm shadow-md transition active:scale-95"
-          >
-            {{ saving ? 'Enregistrement...' : 'Enregistrer les modifications 💾' }}
-          </button>
-        </div>
-
+      <div class="flex flex-col sm:flex-row-reverse gap-3">
+        <button @click="saveProfile" :disabled="saving" class="btn-primary sm:flex-1 min-h-[56px] text-lg">
+          {{ saving ? 'Enregistrement...' : 'Enregistrer' }}
+        </button>
+        <button @click="restartOnboarding" class="btn-soft min-h-[56px]">Refaire l'onboarding</button>
       </div>
-
     </div>
   </div>
 </template>
@@ -263,6 +156,8 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'vue-router'
+import ChoiceCard from '../components/ChoiceCard.vue'
+import InjuryEditor from '../components/InjuryEditor.vue'
 import { TRAINING_LOCATIONS, equipmentOptionsFor } from '../lib/coach/equipment'
 import { Line } from 'vue-chartjs'
 import {
@@ -304,10 +199,10 @@ const chartData = reactive({
   datasets: [
     {
       label: 'Poids (kg)',
-      backgroundColor: 'rgba(99, 102, 241, 0.1)',
-      borderColor: '#4f46e5',
+      backgroundColor: 'rgba(67, 56, 202, 0.12)',
+      borderColor: '#4338ca',
       borderWidth: 3,
-      pointBackgroundColor: '#4f46e5',
+      pointBackgroundColor: '#4338ca',
       fill: true,
       data: []
     }
@@ -321,7 +216,7 @@ const chartOptions = {
     legend: { display: false }
   },
   scales: {
-    y: { grid: { color: '#f3f4f6' } },
+    y: { grid: { color: '#dcd9ff' } },
     x: { grid: { display: false } }
   }
 }
@@ -340,27 +235,6 @@ const granularEquipmentOptions = [
 
 const visibleEquipment = computed(() => equipmentOptionsFor(form.trainingLocation, granularEquipmentOptions))
 
-const zoneOptions = [
-  { value: 'NECK', label: 'Cervicales / Cou' },
-  { value: 'SHOULDER', label: 'Épaule' },
-  { value: 'ELBOW_WRIST', label: 'Coude / Poignet / Main' },
-  { value: 'LUMBAR', label: 'Lombaires / Bas du dos' },
-  { value: 'HIP', label: 'Hanche / Bassin' },
-  { value: 'KNEE', label: 'Genou' },
-  { value: 'ANKLE_FOOT', label: 'Cheville / Pied' }
-]
-
-const sideOptions = [
-  { value: 'BOTH', label: 'Global / Les deux' },
-  { value: 'LEFT', label: 'Gauche' },
-  { value: 'RIGHT', label: 'Droit' }
-]
-
-const statusOptions = [
-  { value: 'ACTIVE', label: '🔴 Actif (En cours)' },
-  { value: 'LEGACY', label: '🟢 Ancien (Séquelle)' }
-]
-
 const toggleEquipment = (val) => {
   const index = form.equipment.indexOf(val)
   if (index > -1) {
@@ -368,26 +242,6 @@ const toggleEquipment = (val) => {
   } else {
     form.equipment.push(val)
   }
-}
-
-const addInjury = () => {
-  form.injuriesList.push({ 
-    category: 'INJURY', 
-    zone: 'KNEE', 
-    side: 'RIGHT', 
-    status: 'ACTIVE', 
-    specificImpact: 'TENDINOPATHY' 
-  })
-}
-
-const onCategoryChange = (item) => {
-  if (item.category === 'INJURY') item.specificImpact = 'TENDINOPATHY'
-  else if (item.category === 'PAIN') item.specificImpact = 'CHRONIC_PAIN'
-  else item.specificImpact = 'CHRONIC_FATIGUE'
-}
-
-const removeInjury = (index) => {
-  form.injuriesList.splice(index, 1)
 }
 
 const fetchWeightHistory = async (userId) => {
@@ -425,7 +279,7 @@ const recordNewWeight = async () => {
 
         if (diffDays < 7) {
           const daysLeft = Math.ceil(7 - diffDays)
-          alert(`Ralentis un peu ! 😉 Tu ne peux enregistrer qu'une pesée par semaine. Réessaie dans ${daysLeft} jour(s).`)
+          alert(`Ralentis un peu ! Tu ne peux enregistrer qu'une pesée par semaine. Réessaie dans ${daysLeft} jour(s).`)
           return
         }
       }
@@ -440,7 +294,7 @@ const recordNewWeight = async () => {
 
       newWeightValue.value = null
       await fetchWeightHistory(user.id)
-      alert('Pesée enregistrée avec succès ! 🎯')
+      alert('Pesée enregistrée avec succès !')
     }
   } catch (err) {
     console.error(err)
@@ -506,7 +360,7 @@ const saveProfile = async () => {
       
       if (error) throw error
       
-      alert('Profil mis à jour avec succès ! ✨')
+      alert('Profil mis à jour avec succès !')
     }
   } catch (err) {
     console.error(err)
