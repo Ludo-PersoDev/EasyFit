@@ -302,6 +302,7 @@ import ExerciseSummary from '../components/ExerciseSummary.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
+import { fetchMaxLoads } from '../lib/coach/maxLoads'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
 import { intervalSteps } from '../lib/intervals'
 import { useGpsTracking } from '../lib/useGpsTracking'
@@ -853,7 +854,8 @@ const fetchSingleAiSuggestion = async (item) => {
       exerciseName: item.exercise_name,
       history: historyData || [],
       targetReps: item.targetReps,
-      currentWeight: item.setsList[0]?.weight
+      currentWeight: item.setsList[0]?.weight,
+      maxWeight: item.maxWeight
     })
     item.showAiSuggestion = true
   } catch (err) {
@@ -875,7 +877,7 @@ const openExecutionModal = async (scheduledId) => {
 
     const { data: scheduledData, error: schedError } = await supabase
       .from('scheduled_workouts')
-      .select('workout_id')
+      .select('workout_id, workouts(training_location)')
       .eq('id', scheduledId)
       .single()
 
@@ -973,7 +975,15 @@ const openExecutionModal = async (scheduledId) => {
             }
           }
 
+          const maxLoads = user ? await fetchMaxLoads(user.id, exerciseNames, scheduledData.workouts?.training_location) : {}
+
           const parsedExercises = exercisesData.map((ex) => {
+            // Charge max disponible à la maison : plafonne la suggestion et les séries préremplies
+            const maxWeight = maxLoads[ex.exercise_name] ?? null
+            const capWeight = (kg) => {
+              if (!(kg > 0)) return null
+              return maxWeight === null ? Number(kg) : Math.min(Number(kg), maxWeight)
+            }
             const isCardio = Boolean(ex.is_cardio || (ex.duration_minutes !== null && ex.duration_minutes > 0))
             let setsArray = []
             let aiRecommendation = null
@@ -991,12 +1001,13 @@ const openExecutionModal = async (scheduledId) => {
                   exerciseName: ex.exercise_name,
                   history: historyByEx[matchedLastLogKey] || lastSets,
                   targetReps: ex.reps,
-                  currentWeight: ex.weight
+                  currentWeight: ex.weight,
+                  maxWeight
                 })
 
                 lastSets.forEach(s => {
                   setsArray.push({
-                    weight: s.weight > 0 ? Number(s.weight) : null,
+                    weight: capWeight(s.weight),
                     reps: Number(s.reps) || (ex.reps || 10),
                     completed: false
                   })
@@ -1004,16 +1015,16 @@ const openExecutionModal = async (scheduledId) => {
               } else {
                 if (ex.weight > 0) {
                   aiRecommendation = {
-                    weight: Number(ex.weight),
+                    weight: capWeight(ex.weight),
                     reps: ex.reps || 10,
-                    text: `Objectif de base : ${ex.weight} kg x ${ex.reps || 10} reps`
+                    text: `Objectif de base : ${capWeight(ex.weight)} kg x ${ex.reps || 10} reps`
                   }
                 }
 
                 const totalSets = (ex.sets !== null && ex.sets !== undefined) ? Number(ex.sets) : 3
                 for (let i = 0; i < totalSets; i++) {
                   setsArray.push({
-                    weight: ex.weight > 0 ? Number(ex.weight) : null,
+                    weight: capWeight(ex.weight),
                     reps: ex.reps || 10,
                     completed: false
                   })
@@ -1028,6 +1039,7 @@ const openExecutionModal = async (scheduledId) => {
             return {
               exercise_name: ex.exercise_name,
               targetReps: ex.reps || 10,
+              maxWeight,
               // En cardio, 0 signifie « pas de repos » : les étapes s'enchaînent
               defaultRest: Number(ex.rest_seconds) || (isCardio ? 0 : 90),
               is_cardio: isCardio,

@@ -59,6 +59,7 @@ export async function saveProgram({ userId, title, sessions }) {
           title: session.title,
           program_id: program.id,
           program_position: index,
+          training_location: session.location ?? null,
         })),
       )
       .select('id, program_position')

@@ -16,14 +16,20 @@ export const strip = (s) =>
     .trim()
 
 // ---------------------------------------------------------------------------
-// Lieux d'entraînement (profiles.training_location)
+// Lieux d'entraînement (profiles.training_locations, plusieurs choix possibles)
 // ---------------------------------------------------------------------------
 
 export const TRAINING_LOCATIONS = [
-  { value: 'HOME', label: 'Sport chez moi', desc: 'Avec le matériel que tu as à la maison', icon: '🏠' },
-  { value: 'OUTDOOR', label: 'Sport en extérieur', desc: 'Parc, stade, avec du matériel transportable', icon: '🌳' },
-  { value: 'GYM', label: 'Sport en salle', desc: 'Machines, poulies et charges à disposition', icon: '🏋️' },
+  { value: 'HOME', label: 'Sport chez moi', short: 'Maison', desc: 'Avec le matériel que tu as à la maison', icon: '🏠' },
+  { value: 'OUTDOOR', label: 'Sport en extérieur', short: 'Extérieur', desc: 'Parc, stade, avec du matériel transportable', icon: '🌳' },
+  { value: 'GYM', label: 'Sport en salle', short: 'Salle', desc: 'Machines, poulies et charges à disposition', icon: '🏋️' },
 ]
+
+export const trainingLocations = (profile) => profile?.training_locations || []
+
+// Une séance se déroule dans un seul lieu : les fonctions ci-dessous reçoivent le
+// profil « sur place », avec ce lieu dans `location`.
+export const profileAt = (profile, location) => ({ ...profile, location })
 
 // Matériel trop encombrant pour être emporté dehors.
 const NOT_PORTABLE = ['BARBELL', 'BENCH']
@@ -40,11 +46,12 @@ const PROFILE_EQUIPMENT = [
   'MAT',
 ]
 
-// Options de matériel à proposer pour un lieu : aucune en salle, où tout est disponible.
-export function equipmentOptionsFor(location, options) {
-  if (location === 'GYM') return []
-  if (location === 'OUTDOOR') return options.filter((o) => !NOT_PORTABLE.includes(o.value))
-  return options
+// Options de matériel à proposer pour les lieux cochés. En salle, tout est disponible :
+// la salle seule n'en demande aucun.
+export function equipmentOptionsFor(locations, options) {
+  if (locations.length === 0 || locations.includes('HOME')) return options
+  if (locations.includes('OUTDOOR')) return options.filter((o) => !NOT_PORTABLE.includes(o.value))
+  return []
 }
 
 // En plus des codes du profil :
@@ -54,14 +61,14 @@ export function equipmentOptionsFor(location, options) {
 // - POOL : piscine, jamais proposée
 export function availableEquipment(profile) {
   const owned = profile?.equipment_access || []
-  switch (profile?.training_location) {
+  switch (profile?.location) {
     case 'GYM':
       return new Set([...PROFILE_EQUIPMENT, 'GYM', 'FURNITURE', 'SPACE'])
     case 'OUTDOOR':
       return new Set([...owned.filter((code) => !NOT_PORTABLE.includes(code)), 'SPACE'])
     case 'HOME':
       return new Set([...owned, 'FURNITURE'])
-    default: // profil créé avant l'ajout du lieu
+    default: // aucun lieu renseigné
       return new Set([...owned, 'FURNITURE', 'SPACE'])
   }
 }
@@ -168,3 +175,50 @@ export const isEquipmentOk = (exercise, available) =>
 // Vrai si l'exercice se fait avec une charge ou un appareil, pas seulement au poids du corps.
 export const usesLoad = (exercise) =>
   [...requiredEquipment(exercise)].some((code) => !['MAT', 'FURNITURE', 'SPACE'].includes(code))
+
+// ---------------------------------------------------------------------------
+// Charge max disponible (profiles.equipment_max_load), à la maison uniquement
+// ---------------------------------------------------------------------------
+
+export const LOADABLE_EQUIPMENT = [
+  { value: 'DUMBBELLS', label: 'Haltères', hint: 'kg par haltère' },
+  { value: 'BARBELL', label: 'Barre', hint: 'kg au total, barre comprise' },
+  { value: 'KETTLEBELL', label: 'Kettlebell', hint: 'kg, la plus lourde' },
+  { value: 'WEIGHTED_VEST', label: 'Gilet lesté', hint: 'kg au total' },
+]
+
+// Matériel coché dont il faut demander la charge max.
+export function loadableEquipmentFor(locations, equipment) {
+  if (!locations.includes('HOME')) return []
+  return LOADABLE_EQUIPMENT.filter((o) => (equipment || []).includes(o.value))
+}
+
+// Ne garde que les charges valides du matériel coché.
+export function cleanMaxLoads(equipment, maxLoads) {
+  const entries = LOADABLE_EQUIPMENT.filter((o) => (equipment || []).includes(o.value))
+    .map((o) => [o.value, Number(maxLoads?.[o.value])])
+    .filter(([, kg]) => kg > 0)
+  return Object.fromEntries(entries)
+}
+
+/** Charge max utilisable pour cet exercice, ou null si elle n'est pas limitée ou pas connue. */
+export function maxLoadFor(exercise, profile) {
+  if (profile?.location !== 'HOME') return null
+  const owned = profile.equipment_access || []
+  const loads = profile.equipment_max_load || {}
+  const usable = [...requiredEquipment(exercise)]
+    .flatMap((code) => code.split('|'))
+    .filter((code) => owned.includes(code) && LOADABLE_EQUIPMENT.some((o) => o.value === code))
+  if (usable.length === 0 || usable.some((code) => !(Number(loads[code]) > 0))) return null
+  return Math.max(...usable.map((code) => Number(loads[code])))
+}
+
+// En dessous de ces charges, un mouvement de base se travaille en séries longues.
+const LIGHT_LOAD = { DUMBBELLS: 10, KETTLEBELL: 12, BARBELL: 30 }
+
+export function isLightLoad(exercise, profile) {
+  const max = maxLoadFor(exercise, profile)
+  if (max === null) return false
+  const code = [...requiredEquipment(exercise)].flatMap((c) => c.split('|')).find((c) => LIGHT_LOAD[c])
+  return Boolean(code) && max < LIGHT_LOAD[code]
+}

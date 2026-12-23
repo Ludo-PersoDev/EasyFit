@@ -106,22 +106,24 @@
 
       <section class="space-y-6">
         <fieldset>
-          <legend class="text-2xl font-semibold mb-4">Lieu d'entraînement</legend>
+          <legend class="text-2xl font-semibold">Lieux d'entraînement</legend>
+          <p class="mb-4 text-ink-soft">Tu peux choisir plusieurs lieux.</p>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <ChoiceCard
               v-for="loc in TRAINING_LOCATIONS"
               :key="loc.value"
+              type="checkbox"
               name="training-location"
               :label="loc.label"
               :desc="loc.desc"
-              :checked="form.trainingLocation === loc.value"
-              @select="form.trainingLocation = loc.value"
+              :checked="form.trainingLocations.includes(loc.value)"
+              @select="toggleLocation(loc.value)"
             />
           </div>
         </fieldset>
-        <p v-if="form.trainingLocation === 'GYM'" class="text-ink-soft">En salle, tout le matériel est considéré comme disponible.</p>
-        <fieldset v-else>
-          <legend class="text-2xl font-semibold mb-4">Matériel</legend>
+        <p v-if="form.trainingLocations.includes('GYM')" class="text-ink-soft">En salle, tout le matériel est considéré comme disponible.</p>
+        <fieldset v-if="visibleEquipment.length > 0">
+          <legend class="text-2xl font-semibold mb-4">{{ form.trainingLocations.includes('GYM') ? 'Matériel hors de la salle' : 'Matériel' }}</legend>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <ChoiceCard
               v-for="eq in visibleEquipment"
@@ -134,6 +136,7 @@
             />
           </div>
         </fieldset>
+        <MaxLoadFields v-if="maxLoadFields.length > 0" :fields="maxLoadFields" :loads="form.maxLoads" />
       </section>
 
       <section>
@@ -158,7 +161,8 @@ import { supabase } from '../lib/supabase'
 import { useRouter } from 'vue-router'
 import ChoiceCard from '../components/ChoiceCard.vue'
 import InjuryEditor from '../components/InjuryEditor.vue'
-import { TRAINING_LOCATIONS, equipmentOptionsFor } from '../lib/coach/equipment'
+import MaxLoadFields from '../components/MaxLoadFields.vue'
+import { TRAINING_LOCATIONS, cleanMaxLoads, equipmentOptionsFor, loadableEquipmentFor } from '../lib/coach/equipment'
 import { Line } from 'vue-chartjs'
 import {
   Chart as ChartJS,
@@ -189,8 +193,9 @@ const form = reactive({
   levelCardio: 'INTERMEDIATE',
   levelMobility: 'INTERMEDIATE',
   trackWeight: false,
-  trainingLocation: '',
+  trainingLocations: [],
   equipment: [],
+  maxLoads: {},
   injuriesList: []
 })
 
@@ -233,7 +238,15 @@ const granularEquipmentOptions = [
   { value: 'MAT', label: 'Tapis de sol & Corde' }
 ]
 
-const visibleEquipment = computed(() => equipmentOptionsFor(form.trainingLocation, granularEquipmentOptions))
+const visibleEquipment = computed(() => equipmentOptionsFor(form.trainingLocations, granularEquipmentOptions))
+
+const maxLoadFields = computed(() => loadableEquipmentFor(form.trainingLocations, form.equipment))
+
+const toggleLocation = (val) => {
+  const index = form.trainingLocations.indexOf(val)
+  if (index > -1) form.trainingLocations.splice(index, 1)
+  else form.trainingLocations.push(val)
+}
 
 const toggleEquipment = (val) => {
   const index = form.equipment.indexOf(val)
@@ -322,8 +335,9 @@ onMounted(async () => {
         form.levelCardio = data.level_cardio || 'INTERMEDIATE'
         form.levelMobility = data.level_mobility || 'INTERMEDIATE'
         form.trackWeight = data.track_weight || false
-        form.trainingLocation = data.training_location || ''
+        form.trainingLocations = data.training_locations || []
         form.equipment = data.equipment_access || []
+        form.maxLoads = data.equipment_max_load || {}
         form.injuriesList = data.injuries_list || []
       }
 
@@ -352,15 +366,16 @@ const saveProfile = async () => {
         level_cardio: form.levelCardio,
         level_mobility: form.levelMobility,
         track_weight: form.trackWeight,
-        training_location: form.trainingLocation || null,
+        training_locations: form.trainingLocations,
         equipment_access: form.equipment,
+        equipment_max_load: cleanMaxLoads(form.equipment, form.maxLoads),
         injuries_list: form.injuriesList,
         updated_at: new Date()
       })
       
       if (error) throw error
-      
-      alert('Profil mis à jour avec succès !')
+
+      router.push('/dashboard')
     }
   } catch (err) {
     console.error(err)

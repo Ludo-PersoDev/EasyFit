@@ -109,23 +109,25 @@
           <!-- Étape 3 : lieu et matériel -->
           <div v-if="step === 3" class="space-y-7">
             <fieldset class="space-y-2">
-              <legend class="text-xl font-semibold mb-3">Où t'entraînes-tu ?</legend>
+              <legend class="text-xl font-semibold">Où t'entraînes-tu ?</legend>
+              <p class="!mb-3 text-ink-soft">Tu peux choisir plusieurs lieux.</p>
             <ChoiceCard
               v-for="loc in TRAINING_LOCATIONS"
               :key="loc.value"
+              type="checkbox"
               name="training-location"
               :label="loc.label"
               :desc="loc.desc"
-              :checked="form.trainingLocation === loc.value"
-              @select="form.trainingLocation = loc.value; errorMsg = ''"
+              :checked="form.trainingLocations.includes(loc.value)"
+              @select="toggleLocation(loc.value); errorMsg = ''"
             />
             </fieldset>
 
-            <p v-if="form.trainingLocation === 'GYM'" class="p-4 rounded-2xl bg-brand-soft">
-              En salle, tout le matériel est considéré comme disponible : rien à cocher.
+            <p v-if="form.trainingLocations.includes('GYM')" class="p-4 rounded-2xl bg-brand-soft">
+              En salle, tout le matériel est considéré comme disponible.
             </p>
-            <fieldset v-else-if="form.trainingLocation" class="space-y-2">
-              <legend class="text-xl font-semibold">Ton matériel</legend>
+            <fieldset v-if="visibleEquipment.length > 0" class="space-y-2">
+              <legend class="text-xl font-semibold">{{ form.trainingLocations.includes('GYM') ? 'Ton matériel hors de la salle' : 'Ton matériel' }}</legend>
               <p class="!mb-3 text-ink-soft">Seuls les exercices réalisables avec ce matériel te seront proposés.</p>
             <ChoiceCard
               v-for="eq in visibleEquipment"
@@ -137,6 +139,7 @@
               @select="toggleEquipment(eq.value)"
             />
             </fieldset>
+            <MaxLoadFields v-if="maxLoadFields.length > 0" :fields="maxLoadFields" :loads="form.maxLoads" />
           </div>
 
           <!-- Étape 4 : santé -->
@@ -163,7 +166,8 @@ import { supabase } from '../lib/supabase'
 import { useRouter } from 'vue-router'
 import ChoiceCard from '../components/ChoiceCard.vue'
 import InjuryEditor from '../components/InjuryEditor.vue'
-import { TRAINING_LOCATIONS, equipmentOptionsFor } from '../lib/coach/equipment'
+import MaxLoadFields from '../components/MaxLoadFields.vue'
+import { TRAINING_LOCATIONS, cleanMaxLoads, equipmentOptionsFor, loadableEquipmentFor } from '../lib/coach/equipment'
 
 const router = useRouter()
 const step = ref(1)
@@ -180,8 +184,9 @@ const form = reactive({
   levelStrength: 'INTERMEDIATE',
   levelCardio: 'INTERMEDIATE',
   levelMobility: 'INTERMEDIATE',
-  trainingLocation: '',
+  trainingLocations: [],
   equipment: [], 
+  maxLoads: {},
   injuriesList: []
 })
 
@@ -226,8 +231,16 @@ const granularEquipmentOptions = [
 ]
 
 const visibleEquipment = computed(() =>
-  form.trainingLocation ? equipmentOptionsFor(form.trainingLocation, granularEquipmentOptions) : []
+  form.trainingLocations.length > 0 ? equipmentOptionsFor(form.trainingLocations, granularEquipmentOptions) : []
 )
+
+const maxLoadFields = computed(() => loadableEquipmentFor(form.trainingLocations, form.equipment))
+
+const toggleLocation = (val) => {
+  const index = form.trainingLocations.indexOf(val)
+  if (index > -1) form.trainingLocations.splice(index, 1)
+  else form.trainingLocations.push(val)
+}
 
 const toggleEquipment = (val) => {
   const index = form.equipment.indexOf(val)
@@ -240,7 +253,7 @@ const toggleEquipment = (val) => {
 
 const nextStep = async () => {
   errorMsg.value = ''
-  if (step.value === 3 && !form.trainingLocation) {
+  if (step.value === 3 && form.trainingLocations.length === 0) {
     errorMsg.value = "Choisis d'abord où tu t'entraînes."
     return
   }
@@ -265,8 +278,9 @@ const nextStep = async () => {
       level_strength: form.levelStrength,
       level_cardio: form.levelCardio,
       level_mobility: form.levelMobility,
-      training_location: form.trainingLocation,
+      training_locations: form.trainingLocations,
       equipment_access: form.equipment,
+      equipment_max_load: cleanMaxLoads(form.equipment, form.maxLoads),
       injuries_list: form.injuriesList,
       updated_at: new Date()
     }, { onConflict: 'id' })

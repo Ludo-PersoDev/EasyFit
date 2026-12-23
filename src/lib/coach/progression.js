@@ -7,7 +7,9 @@
 // - quand toutes les séries atteignent le haut, on augmente la charge et on repart
 //   du bas de la fourchette ;
 // - après deux séances de suite en recul (ou sous le bas de la fourchette),
-//   on recommande une décharge de 10 %.
+//   on recommande une décharge de 10 % ;
+// - à la charge max disponible (sport à la maison), on progresse en répétitions,
+//   puis en ralentissant le mouvement.
 
 const SMALL_MUSCLE_KEYWORDS = [
   'curl', 'biceps', 'triceps', 'extension', 'kickback', 'élévation', 'elevation',
@@ -35,6 +37,9 @@ export function repRange(targetReps) {
   if (target <= 6) return { low: target, high: target }
   return { low: Math.max(1, target - 2), high: target + 2 }
 }
+
+// Au-delà, ajouter des répétitions apporte peu : on ralentit le mouvement.
+const MAX_USEFUL_REPS = 20
 
 const roundToHalf = (x) => Math.round(x * 2) / 2
 const formatKg = (x) => `${Number.isInteger(x) ? x : x.toFixed(1).replace('.', ',')} kg`
@@ -82,12 +87,14 @@ function isRegression(current, previous, low) {
  *        séries des dernières semaines pour CET exercice
  * @param {number} [params.targetReps] répétitions programmées dans la séance
  * @param {number} [params.currentWeight] charge actuellement saisie / programmée
+ * @param {number|null} [params.maxWeight] charge max disponible, null si non limitée
  * @returns {{weight:number, reps:number, text:string, kind:string} | null}
  */
-export function suggestProgression({ exerciseName, history, targetReps, currentWeight }) {
+export function suggestProgression({ exerciseName, history, targetReps, currentWeight, maxWeight = null }) {
+  const max = Number(maxWeight) > 0 ? Number(maxWeight) : Infinity
   const { low, high } = repRange(targetReps)
   const sessions = groupSessions(history)
-  const fallbackWeight = Number(currentWeight) || 0
+  const fallbackWeight = Math.min(Number(currentWeight) || 0, max)
 
   if (sessions.length === 0) {
     if (fallbackWeight > 0) {
@@ -102,7 +109,7 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
       kind: 'discover',
       weight: 0,
       reps: low,
-      text: `Première fois : choisis une charge qui te laisse 2 reps en réserve sur ${low} reps.`,
+      text: `Première fois : choisis une charge qui te laisse 2 reps en réserve sur ${low} reps${max < Infinity ? ` (${formatKg(max)} maximum chez toi)` : ''}.`,
     }
   }
 
@@ -116,7 +123,7 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
 
   // 1. Décharge après deux séances de suite en recul.
   if (!bodyweight && prev && isRegression(last, prev, low) && isRegression(prev, prevPrev, low)) {
-    const deload = Math.max(0, roundToHalf(weight * 0.9))
+    const deload = Math.min(max, Math.max(0, roundToHalf(weight * 0.9)))
     return {
       kind: 'deload',
       weight: deload,
@@ -125,7 +132,17 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
     }
   }
 
-  // 2. Toutes les séries au haut de la fourchette : on monte.
+  // 2. Dernière séance plus lourde que ce qui est disponible (ex. faite en salle).
+  if (weight > max) {
+    return {
+      kind: 'capped',
+      weight: max,
+      reps: high,
+      text: `Tu as ${formatKg(max)} maximum chez toi : prends cette charge et vise ${high} reps ou plus.`,
+    }
+  }
+
+  // 3. Toutes les séries au haut de la fourchette : on monte.
   if (reps.every((r) => r >= high)) {
     if (bodyweight) {
       return {
@@ -135,7 +152,23 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
         text: `Toutes tes séries à ${high} reps : passe à ${high + 1} reps, ou ajoute du lest (gilet, haltère) et repars à ${low}.`,
       }
     }
-    const next = weight + weightIncrement(exerciseName)
+    if (weight === max) {
+      if (minReps >= MAX_USEFUL_REPS) {
+        return {
+          kind: 'tempo',
+          weight,
+          reps: high,
+          text: `Charge max atteinte (${formatKg(max)}) et ${minReps} reps : reviens à ${high} reps en descendant sur 3 secondes, ou travaille un côté à la fois.`,
+        }
+      }
+      return {
+        kind: 'max_load',
+        weight,
+        reps: minReps + 1,
+        text: `Charge max atteinte (${formatKg(max)}) : progresse en répétitions, vise ${minReps + 1} reps sur chaque série.`,
+      }
+    }
+    const next = Math.min(max, weight + weightIncrement(exerciseName))
     return {
       kind: 'increase',
       weight: next,
@@ -144,7 +177,7 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
     }
   }
 
-  // 3. Sinon : même charge, une répétition de plus sur la série la plus faible.
+  // 4. Sinon : même charge, une répétition de plus sur la série la plus faible.
   const nextReps = Math.min(high, Math.max(low, minReps + 1))
   const trend = prev && totalReps(last) > totalReps(prev) && topWeight(last) >= topWeight(prev)
     ? 'Belle progression. '
@@ -155,6 +188,6 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
     reps: nextReps,
     text: bodyweight
       ? `${trend}Vise ${nextReps} reps sur chaque série.`
-      : `${trend}Garde ${formatKg(weight)} et vise ${nextReps} reps sur chaque série (objectif ${high} avant d'augmenter).`,
+      : `${trend}Garde ${formatKg(weight)} et vise ${nextReps} reps sur chaque série (objectif ${high}${weight === max ? '' : " avant d'augmenter"}).`,
   }
 }

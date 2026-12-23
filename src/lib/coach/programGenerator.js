@@ -9,7 +9,7 @@
 // [{ title, exercises: [{ exercise_name, sets, reps, duration_minutes,
 //    distance_km, rest_seconds, is_cardio, is_superset }] }]
 
-import { strip, availableEquipment, isEquipmentOk, usesLoad } from './equipment.js'
+import { strip, availableEquipment, isEquipmentOk, isLightLoad, profileAt, trainingLocations, usesLoad, TRAINING_LOCATIONS } from './equipment.js'
 
 // ---------------------------------------------------------------------------
 // Utilitaires
@@ -154,6 +154,8 @@ const SCHEMES = {
   },
 }
 
+const LIGHT_LOAD_SCHEME = { reps: 15, rest: 75 }
+
 const LEVEL_SET_DELTA = { BEGINNER: -1, INTERMEDIATE: 0, ADVANCED: 1 }
 
 // Ordre de priorité des créneaux : les premiers sont toujours gardés,
@@ -184,12 +186,27 @@ const MIXED_ROTATIONS = {
   HEALTH: ['GENERAL', 'RUNNING_CARDIO', 'MOBILITY'],
 }
 
-// À la maison, la course d'un programme mixte devient un circuit cardio.
+// À la maison seulement, la course d'un programme mixte devient un circuit cardio.
 // L'orientation « Course » choisie explicitement reste respectée.
-function mixedRotation(profile) {
+function mixedRotation(profile, locations) {
   const kinds = MIXED_ROTATIONS[profile?.goal] || MIXED_ROTATIONS.HEALTH
-  if (profile?.training_location !== 'HOME') return kinds
+  if (locations.length !== 1 || locations[0] !== 'HOME') return kinds
   return kinds.map((kind) => (kind === 'RUNNING_CARDIO' ? 'HIIT' : kind))
+}
+
+// Choisit le lieu de chaque séance quand il y en a plusieurs : la course se fait
+// dehors si possible, sinon en salle ; le reste alterne entre maison et salle.
+function locationPicker(locations) {
+  const indoor = locations.filter((l) => l !== 'OUTDOOR')
+  const others = indoor.length > 0 ? indoor : locations
+  let index = 0
+  return (kind) => {
+    if (kind === 'RUNNING_CARDIO') return ['OUTDOOR', 'GYM', 'HOME'].find((l) => locations.includes(l))
+    // Décalage à chaque tour (maison, salle, salle, maison) pour ne pas lier un lieu
+    // à un type de séance, ex. toujours le haut du corps à la maison.
+    const i = index++
+    return others[(i + Math.floor(i / others.length)) % others.length]
+  }
 }
 
 // Cardio léger d'échauffement réalisable sur le lieu d'entraînement.
@@ -198,7 +215,7 @@ const WARMUP_ACTIVITY = {
   OUTDOOR: 'marche rapide, footing',
   GYM: 'vélo, rameur, tapis',
 }
-const warmupActivity = (profile) => WARMUP_ACTIVITY[profile?.training_location] || 'marche, footing'
+const warmupActivity = (profile) => WARMUP_ACTIVITY[profile?.location] || 'marche, footing'
 
 // ---------------------------------------------------------------------------
 // Construction des lignes
@@ -241,7 +258,7 @@ function buildPool(exercises, profile) {
       ;(pool[pattern] ||= []).push(ex)
     }
   }
-  const hasLoadEquipment = profile?.training_location === 'GYM' || (profile?.equipment_access || []).length > 0
+  const hasLoadEquipment = profile?.location === 'GYM' || (profile?.equipment_access || []).length > 0
   return { pool, injuries, hasLoadEquipment }
 }
 
@@ -297,7 +314,11 @@ function strengthSession(splitKey, schemeKey, ctx) {
     if (added >= target) break
     const ex = pick(slot, ctx, usedInSession)
     if (!ex) continue
-    const base = PATTERNS[slot]?.compound ? scheme.compound : scheme.isolation
+    let base = PATTERNS[slot]?.compound ? scheme.compound : scheme.isolation
+    // Charge disponible trop légère pour des séries courtes : on compense en répétitions.
+    if (PATTERNS[slot]?.compound && isLightLoad(ex, ctx.profile)) {
+      base = { ...base, reps: LIGHT_LOAD_SCHEME.reps, rest: Math.min(base.rest, LIGHT_LOAD_SCHEME.rest) }
+    }
     const sets = clamp(base.sets + (PATTERNS[slot]?.compound ? delta : Math.min(delta, 0)), 2, 6)
     lines.push(strengthLine(ex.name, { ...base, sets }))
     added++
@@ -312,7 +333,7 @@ const RUNNING_TYPES = ['ENDURANCE', 'INTERVALS', 'TEMPO', 'LONG']
 function runningSession(index, ctx) {
   const level = ctx.profile?.level_cardio || 'INTERMEDIATE'
   const lowImpact = ctx.injuries.zones.has('ANKLE_FOOT') || ctx.injuries.zones.has('KNEE')
-  const inGym = ctx.profile?.training_location === 'GYM'
+  const inGym = ctx.profile?.location === 'GYM'
   // En salle, « tapis » et « appartement » évitent aussi de lancer le suivi GPS.
   const run = inGym ? 'Course sur tapis' : 'Course'
   const bike = inGym ? "Vélo d'appartement" : 'Vélo'
@@ -399,27 +420,34 @@ function mobilitySession(ctx) {
  * @param {object} params
  * @param {object} params.profile ligne de la table profiles
  * @param {Array} params.exercises catalogue (id, name, category, equipment, muscle_group)
+ * @param {string[]} [params.locations] lieux à utiliser, par défaut ceux du profil
  * @param {string} params.sessionType MIXED | HYPERTROPHY | PURE_STRENGTH | RUNNING_CARDIO | MOBILITY | HIIT
  * @param {number} params.sessionsCount 1 à 7
  * @param {number} params.duration durée visée par séance, en minutes
  * @param {() => number} [params.random] générateur aléatoire (pour les tests)
+ * @returns {Array<{title: string, location: string|null, exercises: Array}>}
  */
-export function generatePrograms({ profile, exercises, sessionType, sessionsCount, duration, random = Math.random }) {
+export function generatePrograms({ profile, exercises, locations = trainingLocations(profile), sessionType, sessionsCount, duration, random = Math.random }) {
   const count = clamp(Number(sessionsCount) || 3, 1, 7)
-  const { pool, injuries, hasLoadEquipment } = buildPool(exercises, profile)
-  const ctx = {
-    profile,
-    pool,
-    injuries,
-    hasLoadEquipment,
+  const shared = {
     duration: clamp(Number(duration) || 45, 20, 120),
     random,
     usedInProgram: new Set(),
   }
+  // Un contexte par lieu : une séance ne mélange jamais le matériel de deux endroits.
+  const contexts = new Map()
+  const contextAt = (location) => {
+    if (!contexts.has(location)) {
+      const local = profileAt(profile, location)
+      contexts.set(location, { ...shared, profile: local, ...buildPool(exercises, local) })
+    }
+    return contexts.get(location)
+  }
+  const pickLocation = locationPicker(locations)
 
   const kinds =
     sessionType === 'MIXED'
-      ? mixedRotation(profile)
+      ? mixedRotation(profile, locations)
       : [sessionType || 'GENERAL']
 
   // Nombre de séances de musculation dans le programme, pour choisir le découpage.
@@ -434,15 +462,21 @@ export function generatePrograms({ profile, exercises, sessionType, sessionsCoun
   let runningIndex = 0
   for (let i = 0; i < count; i++) {
     const kind = kinds[i % kinds.length]
+    const location = pickLocation(kind) ?? null
+    const ctx = contextAt(location)
+    let session
     if (strengthKinds.includes(kind)) {
-      sessions.push(strengthSession(rotation[strengthIndex++ % rotation.length], kind, ctx))
+      session = strengthSession(rotation[strengthIndex++ % rotation.length], kind, ctx)
     } else if (kind === 'RUNNING_CARDIO') {
-      sessions.push(runningSession(runningIndex++, ctx))
+      session = runningSession(runningIndex++, ctx)
     } else if (kind === 'HIIT') {
-      sessions.push(hiitSession(ctx))
+      session = hiitSession(ctx)
     } else if (kind === 'MOBILITY') {
-      sessions.push(mobilitySession(ctx))
+      session = mobilitySession(ctx)
     }
+    if (!session) continue
+    const place = locations.length > 1 && TRAINING_LOCATIONS.find((l) => l.value === location)
+    sessions.push({ ...session, title: place ? `${session.title} · ${place.short}` : session.title, location })
   }
 
   // Numérote les séances qui portent le même titre (ex. deux « Haut du corps »).

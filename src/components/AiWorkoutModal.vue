@@ -35,6 +35,16 @@
           </select>
         </div>
 
+        <!-- Lieu : seulement si le profil en compte plusieurs -->
+        <div v-if="places.length > 1">
+          <label for="session-location" class="label">Lieu des séances</label>
+          <select id="session-location" v-model="sessionLocation" class="field">
+            <option value="">Répartir entre mes lieux</option>
+            <option v-for="place in places" :key="place.value" :value="place.value">{{ place.label }}</option>
+          </select>
+          <p v-if="!sessionLocation" class="mt-2 text-sm text-ink-soft">Chaque séance est prévue pour un seul lieu, indiqué dans son titre.</p>
+        </div>
+
         <!-- Nombre de séances (Curseur de 1 à 7) -->
         <div>
           <div class="flex justify-between items-center mb-1">
@@ -109,10 +119,11 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { supabase } from '../lib/supabase'
 import AppIcon from './AppIcon.vue'
 import { generatePrograms } from '../lib/coach/programGenerator'
+import { TRAINING_LOCATIONS, trainingLocations } from '../lib/coach/equipment'
 import { programTitle, saveProgram } from '../lib/programs'
 
 const props = defineProps({
@@ -125,6 +136,19 @@ const sessionType = ref('MIXED')
 const sessionsCount = ref(3)
 const sessionDuration = ref(45)
 const durationOptions = [30, 45, 60, 75, 90]
+
+// Lieux du profil, relus à chaque ouverture
+const places = ref([])
+const sessionLocation = ref('')
+
+watch(() => props.isOpen, async (isOpen) => {
+  if (!isOpen) return
+  sessionLocation.value = ''
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return
+  const { data } = await supabase.from('profiles').select('training_locations').eq('id', user.id).single()
+  places.value = TRAINING_LOCATIONS.filter((l) => trainingLocations(data).includes(l.value))
+}, { immediate: true })
 
 const loading = ref(false)
 const errorMsg = ref('')
@@ -154,6 +178,7 @@ const generateAndSaveWorkouts = async () => {
     const generatedWorkouts = generatePrograms({
       profile,
       exercises: exercisesCatalog || [],
+      locations: sessionLocation.value ? [sessionLocation.value] : undefined,
       sessionType: sessionType.value,
       sessionsCount: sessionsCount.value,
       duration: sessionDuration.value
