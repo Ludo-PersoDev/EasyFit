@@ -7,7 +7,7 @@
       <p class="label">Jours de la semaine</p>
       <div class="flex flex-wrap gap-2">
         <button 
-          v-for="day in weekDays" 
+          v-for="day in WEEK_DAYS" 
           :key="day.id"
           :aria-pressed="selectedDays.includes(day.id)" 
           @click="toggleDay(day.id)"
@@ -24,6 +24,11 @@
     <div>
       <label for="start-date" class="label">Date de début</label>
       <input id="start-date" v-model="startDate" type="date" class="field" />
+    </div>
+
+    <div>
+      <label for="start-time" class="label">Heure (optionnel)</label>
+      <input id="start-time" v-model="startTime" type="time" class="field" />
     </div>
 
     <!-- Choix du nombre de semaines (cycle) -->
@@ -49,6 +54,7 @@
 <script setup>
 import { ref } from 'vue'
 import { supabase } from '../lib/supabase'
+import { WEEK_DAYS, localToday, recurringDates } from '../lib/schedule'
 
 const props = defineProps({
   workoutId: {
@@ -60,18 +66,9 @@ const props = defineProps({
 // Déclaration de l'événement émis vers le parent pour fermer la modale
 const emit = defineEmits(['scheduled'])
 
-const weekDays = [
-  { id: 1, label: 'Lundi' },
-  { id: 2, label: 'Mardi' },
-  { id: 3, label: 'Mercredi' },
-  { id: 4, label: 'Jeudi' },
-  { id: 5, label: 'Vendredi' },
-  { id: 6, label: 'Samedi' },
-  { id: 7, label: 'Dimanche' }
-]
-
 const selectedDays = ref([1]) // Par défaut Lundi[cite: 1]
-const startDate = ref(new Date().toISOString().split('T')[0]) // Date du jour par défaut
+const startDate = ref(localToday()) // Date du jour par défaut
+const startTime = ref('')
 const weeksCount = ref(6)  // Par défaut 6 semaines[cite: 1]
 
 // Gestion de la sélection multiple des jours
@@ -81,32 +78,6 @@ const toggleDay = (dayId) => {
   } else {
     selectedDays.value.push(dayId)
   }
-}
-
-// Fonction de génération des dates récurrente pour chaque jour sélectionné
-const generateRecurringDates = (daysList, startInputDate, count) => {
-  let allDates = []
-  const start = new Date(startInputDate)
-
-  for (let w = 0; w < count; w++) {
-    daysList.forEach(targetDay => {
-      let current = new Date(start)
-      current.setDate(current.getDate() + (w * 7))
-
-      let currentDay = current.getDay()
-      currentDay = currentDay === 0 ? 7 : currentDay
-
-      let distance = targetDay - currentDay
-      if (distance < 0) {
-        distance += 7
-      }
-      current.setDate(current.getDate() + distance)
-
-      allDates.push(current.toISOString().split('T')[0])
-    })
-  }
-
-  return allDates
 }
 
 // Action d'enregistrement dans Supabase et fermeture de la modale
@@ -119,12 +90,13 @@ const handleSchedule = async () => {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
 
-  const dates = generateRecurringDates(selectedDays.value, startDate.value, weeksCount.value)
+  const dates = recurringDates(selectedDays.value, startDate.value, weeksCount.value)
 
   const recordsToInsert = dates.map(date => ({
     user_id: user.id,
     workout_id: props.workoutId,
     scheduled_date: date,
+    scheduled_time: startTime.value || null,
     status: 'pending'
   }))
 

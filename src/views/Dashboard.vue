@@ -40,6 +40,7 @@
               <div class="flex items-start gap-2">
                 <div class="flex-1 min-w-0 pt-2">
                   <h3 class="font-semibold leading-tight break-words" :class="day.isToday ? 'text-2xl' : 'text-lg'">{{ workoutName(workout) }}</h3>
+                  <p v-if="workout.scheduled_time && workout.status !== 'completed'" class="font-medium text-brand">{{ workout.scheduled_time.slice(0, 5).replace(':', ' h ') }}</p>
                   <p v-if="workout.status === 'completed' || workout.hasGps" class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1.5 text-ink-soft">
                     <span v-if="workout.status === 'completed'" class="inline-flex items-center gap-1.5">
                       <span class="w-5 h-5 rounded-full bg-mint text-ink flex items-center justify-center"><AppIcon name="check" class="!w-3 !h-3" stroke-width="4" /></span>
@@ -721,7 +722,7 @@ const fetchDashboardData = async () => {
 
   const { data: schedData, error } = await supabase
     .from('scheduled_workouts')
-    .select(`id, workout_id, workout_title, scheduled_date, status, workouts ( title )`)
+    .select(`id, workout_id, workout_title, scheduled_date, scheduled_time, status, workouts ( title )`)
     .eq('user_id', user.id)
 
   loading.value = false
@@ -1040,8 +1041,8 @@ const openExecutionModal = async (scheduledId) => {
               exercise_name: ex.exercise_name,
               targetReps: ex.reps || 10,
               maxWeight,
-              // En cardio, 0 signifie « pas de repos » : les étapes s'enchaînent
-              defaultRest: Number(ex.rest_seconds) || (isCardio ? 0 : 90),
+              // 0 signifie « pas de repos » (étapes de cardio, étirements)
+              defaultRest: ex.rest_seconds == null ? (isCardio ? 0 : 90) : Number(ex.rest_seconds),
               is_cardio: isCardio,
               duration_minutes: ex.duration_minutes ? Number(ex.duration_minutes) : 0,
               distance_km: initialDistance,
@@ -1117,7 +1118,8 @@ const completeSet = (block, exercise, set) => {
     const exerciseIndex = block.exercises.indexOf(exercise)
     const isLastExerciseInBlock = exerciseIndex === block.exercises.length - 1
     if (isLastExerciseInBlock && !chain.value) {
-      startRestTimer(exercise.defaultRest || 90)
+      const rest = exercise.defaultRest === '' ? 90 : Number(exercise.defaultRest)
+      if (rest > 0) startRestTimer(rest)
     }
   }
 }

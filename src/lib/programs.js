@@ -42,10 +42,12 @@ export function groupByProgram(programs, workouts) {
 }
 
 // Enregistre un programme complet. En cas d'échec, rien n'est laissé à moitié créé.
-export async function saveProgram({ userId, title, sessions }) {
+// `questionnaire` garde les réponses ; `schedule` ({ dates, time }) remplit le planning :
+// les séances se suivent dans l'ordre du programme, une par date.
+export async function saveProgram({ userId, title, sessions, questionnaire = {}, schedule = null }) {
   const { data: program, error: programError } = await supabase
     .from('programs')
-    .insert({ user_id: userId, title })
+    .insert({ user_id: userId, title, questionnaire })
     .select()
     .single()
   if (programError) throw programError
@@ -82,6 +84,19 @@ export async function saveProgram({ userId, title, sessions }) {
     )
     const { error: exercisesError } = await supabase.from('workout_exercises').insert(exercises)
     if (exercisesError) throw exercisesError
+
+    if (schedule?.dates.length > 0) {
+      const { error: scheduleError } = await supabase.from('scheduled_workouts').insert(
+        schedule.dates.map((date, i) => ({
+          user_id: userId,
+          workout_id: idByPosition.get(i % sessions.length),
+          scheduled_date: date,
+          scheduled_time: schedule.time || null,
+          status: 'pending',
+        })),
+      )
+      if (scheduleError) throw scheduleError
+    }
   } catch (err) {
     await deleteProgram(program.id, { withWorkouts: true })
     throw err
