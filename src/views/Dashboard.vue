@@ -212,14 +212,26 @@
             </p>
 
             <div v-for="(item, exIndex) in block.exercises" :key="exIndex" :id="stepId(bIndex, exIndex)" class="space-y-3 scroll-mt-4">
-              <div class="flex items-center gap-3 pl-1">
-                <h3 class="flex-1 min-w-0 text-xl font-semibold leading-tight break-words">{{ item.exercise_name }}</h3>
-                <label v-if="exIndex === block.exercises.length - 1" class="shrink-0 flex items-center gap-1.5 text-sm text-ink-soft">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 pl-1">
+                <h3 class="flex-1 min-w-32 text-xl font-semibold leading-tight break-words">{{ item.exercise_name }}</h3>
+                <button
+                  @click="guideOpenFor = guideOpenFor === item ? null : item"
+                  :aria-expanded="guideOpenFor === item"
+                  :aria-label="`Comment faire : ${item.exercise_name}`"
+                  title="Comment faire cet exercice"
+                  class="btn-icon -my-1"
+                  :class="guideOpenFor === item ? 'bg-brand text-white' : 'text-brand hover:bg-white'"
+                >
+                  <AppIcon name="info" />
+                </button>
+                <label v-if="exIndex === block.exercises.length - 1" class="shrink-0 ml-auto flex items-center gap-1.5 text-sm text-ink-soft">
                   Repos
                   <input v-model.number="item.defaultRest" type="number" inputmode="numeric" class="w-14 h-11 rounded-xl bg-white text-base font-semibold text-ink text-center outline-none border-2 border-transparent focus:border-brand" />
                   s
                 </label>
               </div>
+
+              <ExerciseGuide v-if="guideOpenFor === item" :name="item.exercise_name" />
 
               <!-- Cardio -->
               <div v-if="item.is_cardio" class="p-4 rounded-3xl bg-white space-y-4">
@@ -356,6 +368,7 @@ import AppIcon from '../components/AppIcon.vue'
 import CoachBubble from '../components/CoachBubble.vue'
 import CoachChat from '../components/CoachChat.vue'
 import CoachFace from '../components/CoachFace.vue'
+import ExerciseGuide from '../components/ExerciseGuide.vue'
 import ExerciseSummary from '../components/ExerciseSummary.vue'
 import MissedSessions from '../components/MissedSessions.vue'
 import MoveSession from '../components/MoveSession.vue'
@@ -385,6 +398,8 @@ const isExecutionModalOpen = ref(false)
 const activeScheduledId = ref(null)
 const executionBlocks = ref([])
 const loadingModal = ref(false)
+// Exercice dont l'explication est dépliée
+const guideOpenFor = shallowRef(null)
 const activeWorkoutIdCache = ref(null)
 
 // Gestion du rappel de poids sur le Dashboard
@@ -940,6 +955,16 @@ const fetchSingleAiSuggestion = async (item) => {
   }
 }
 
+// Charge les explications dès l'ouverture, pour qu'elles s'ouvrent même si le réseau coupe ensuite
+const preloadGuides = async () => {
+  try {
+    const { fetchGuides } = await import('../lib/exerciseGuides')
+    await fetchGuides(executionBlocks.value.flatMap(block => block.exercises.map(ex => ex.exercise_name)))
+  } catch (err) {
+    console.warn('Explications non chargées', err) // réessayé à l'ouverture d'une explication
+  }
+}
+
 const openExecutionModal = async (scheduledId) => {
   activeScheduledId.value = scheduledId
   isExecutionModalOpen.value = true
@@ -948,6 +973,7 @@ const openExecutionModal = async (scheduledId) => {
   activeWorkoutIdCache.value = null
   isCoachInSession.value = false
   isUncheckedOpen.value = false
+  guideOpenFor.value = null
   lastSet.value = null
 
   try {
@@ -1194,6 +1220,7 @@ const openExecutionModal = async (scheduledId) => {
   } finally {
     loadingModal.value = false
   }
+  preloadGuides()
 }
 
 const applyAiSuggestion = (item) => {

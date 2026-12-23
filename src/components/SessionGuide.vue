@@ -24,17 +24,7 @@
               <AppIcon name="chevron" class="chevron text-brand transition-transform" />
             </summary>
 
-            <div v-if="item.guide" class="px-4 pb-4 space-y-3">
-              <p>{{ item.guide.start }}</p>
-              <ol class="pl-5 space-y-1.5 list-decimal marker:font-semibold marker:text-brand">
-                <li v-for="step in item.guide.steps" :key="step" class="pl-1">{{ step }}</li>
-              </ol>
-              <p class="p-3 rounded-2xl bg-white"><span class="font-semibold">Attention :</span> {{ item.guide.caution }}</p>
-            </div>
-            <div v-else class="px-4 pb-4 space-y-3">
-              <p>Cet exercice n'a pas encore d'explication.</p>
-              <a :href="videoSearch(item.name)" target="_blank" rel="noopener noreferrer" class="btn bg-white hover:bg-brand-muted text-brand">Chercher une vidéo</a>
-            </div>
+            <GuideText :name="item.name" :guide="item.guide" class="px-4 pb-4" />
           </details>
         </div>
       </div>
@@ -45,6 +35,7 @@
 <script setup>
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
+import GuideText from './GuideText.vue'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -60,8 +51,6 @@ const failed = ref(false)
 
 // « Fractionné 1/8 », « 2/8 »… s'expliquent une seule fois
 const withoutCount = (name) => name.replace(/\s+\d+(\/\d+)?(?= ·|$)/, '')
-
-const videoSearch = (name) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} exercice`)}`
 
 const load = async () => {
   loading.value = true

@@ -45,6 +45,9 @@ const COACH_LINES = [
   }],
 ]
 
+// Fiches déjà trouvées : une fois la séance ouverte, elles restent lisibles sans réseau
+const known = new Map()
+
 /**
  * Explications d'une liste de noms d'exercices.
  * Renvoie une Map nom → { start: string, steps: string[], caution: string },
@@ -52,17 +55,19 @@ const COACH_LINES = [
  * est inaccessible.
  */
 export async function fetchGuides(names) {
-  const guides = new Map()
+  const missing = new Map()
   for (const name of names) {
-    guides.set(name, COACH_LINES.find(([pattern]) => pattern.test(name))?.[1] ?? null)
+    if (known.has(name)) continue
+    missing.set(name, COACH_LINES.find(([pattern]) => pattern.test(name))?.[1] ?? null)
   }
-  if (guides.size === 0) return guides
-
   // Le catalogue a le dernier mot : « Échauffement en fentes 3D » y a sa propre fiche.
-  const { data, error } = await supabase.from('exercises').select('name, wger_id').in('name', [...guides.keys()])
-  if (error) throw error
-  for (const { name, wger_id } of data) {
-    if (byId.has(wger_id)) guides.set(name, byId.get(wger_id))
+  if (missing.size > 0) {
+    const { data, error } = await supabase.from('exercises').select('name, wger_id').in('name', [...missing.keys()])
+    if (error) throw error
+    for (const { name, wger_id } of data) {
+      if (byId.has(wger_id)) missing.set(name, byId.get(wger_id))
+    }
+    for (const [name, guide] of missing) known.set(name, guide)
   }
-  return guides
+  return new Map(names.map((name) => [name, known.get(name)]))
 }
