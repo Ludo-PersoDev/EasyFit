@@ -33,7 +33,8 @@
           <summary class="flex items-center gap-2 p-5 pr-3 cursor-pointer list-none rounded-[30px]">
             <div class="flex-1 min-w-0">
               <h2 class="text-2xl font-semibold leading-tight">{{ program.title }}</h2>
-              <p class="mt-1 text-brand-muted">{{ sessionsLabel(program.workouts.length) }}</p>
+              <p class="mt-1 text-brand-muted">{{ sessionsLabel(program.workouts.length) }}<template v-if="upcomingOf(program).length > 0">, {{ upcomingOf(program).length }} à venir</template></p>
+              <p v-if="upcomingOf(program).length > 0" class="text-brand-muted">Prochaine : {{ formatDay(upcomingOf(program)[0].scheduled_date) }}</p>
             </div>
             <button
               type="button"
@@ -46,6 +47,12 @@
             </button>
             <AppIcon name="chevron" class="chevron transition-transform" />
           </summary>
+          <div v-if="program.workouts.length > 0" class="px-3 pb-3">
+            <button @click="programToPlan = program" class="btn-mint w-full sm:w-auto">
+              <AppIcon name="calendar" class="!w-5 !h-5" />
+              {{ upcomingOf(program).length > 0 ? 'Modifier le planning' : 'Planifier tout le programme' }}
+            </button>
+          </div>
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 px-3 pb-3">
             <WorkoutCard
               v-for="(workout, index) in program.workouts"
@@ -135,6 +142,8 @@
       </div>
     </div>
 
+    <ProgramPlanner v-if="programToPlan" :program="programToPlan" @close="programToPlan = null" @saved="onScheduled" />
+
     <!-- Modale de planification classique -->
     <div v-if="isModalOpen" class="overlay">
       <div class="sheet">
@@ -145,7 +154,7 @@
         >
           <AppIcon name="close" />
         </button>
-        <ScheduleForm :workoutId="selectedWorkoutId" @scheduled="isModalOpen = false" />
+        <ScheduleForm :workoutId="selectedWorkoutId" @scheduled="onScheduled" />
       </div>
     </div>
 
@@ -165,8 +174,10 @@ import { supabase } from '../lib/supabase'
 import ScheduleForm from '../components/ScheduleForm.vue'
 import AiWorkoutModal from '../components/AiWorkoutModal.vue'
 import AppIcon from '../components/AppIcon.vue'
+import ProgramPlanner from '../components/ProgramPlanner.vue'
 import WorkoutCard from '../components/WorkoutCard.vue'
 import { deleteProgram, groupByProgram } from '../lib/programs'
+import { byDate, formatDay, localToday } from '../lib/schedule'
 
 const groups = ref([])
 const standalone = ref([])
@@ -182,6 +193,17 @@ const workoutToDelete = ref(null)
 const programToDelete = ref(null)
 const deletingProgram = ref(false)
 
+const programToPlan = ref(null)
+const upcoming = ref([]) // séances planifiées non faites, à partir d'aujourd'hui
+
+const upcomingOf = (program) => upcoming.value.filter(s => s.workouts?.program_id === program.id)
+
+const onScheduled = () => {
+  isModalOpen.value = false
+  programToPlan.value = null
+  fetchWorkouts()
+}
+
 const sessionsLabel = (count) => `${count} séance${count > 1 ? 's' : ''}`
 
 // État pour la modale IA
@@ -192,19 +214,23 @@ const fetchWorkouts = async () => {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
 
-  const [programsResult, workoutsResult] = await Promise.all([
+  const [programsResult, workoutsResult, upcomingResult] = await Promise.all([
     supabase.from('programs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
     supabase.from('workouts')
       .select('*, workout_exercises ( exercise_name, sets, reps, is_cardio, duration_minutes, distance_km )')
-      .eq('user_id', user.id).order('created_at', { ascending: false })
+      .eq('user_id', user.id).order('created_at', { ascending: false }),
+    supabase.from('scheduled_workouts')
+      .select('id, scheduled_date, scheduled_time, workouts ( program_id )')
+      .eq('user_id', user.id).gte('scheduled_date', localToday()).or('status.is.null,status.neq.completed')
   ])
 
-  const error = programsResult.error || workoutsResult.error
+  const error = programsResult.error || workoutsResult.error || upcomingResult.error
   errorMsg.value = error ? "Impossible de charger tes séances : " + error.message : ''
   if (!error) {
     const grouped = groupByProgram(programsResult.data, workoutsResult.data)
     groups.value = grouped.groups
     standalone.value = grouped.standalone
+    upcoming.value = upcomingResult.data.sort(byDate)
   }
   loading.value = false
 }

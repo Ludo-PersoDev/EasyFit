@@ -26,6 +26,11 @@
           </div>
         </section>
 
+        <!-- Séances manquées, une carte par programme -->
+        <template v-if="weekOffset === 0">
+          <MissedSessions v-for="group in missedGroups" :key="group.key" :title="group.title" :sessions="group.sessions" @saved="fetchDashboardData" />
+        </template>
+
         <!-- Séances de la semaine -->
         <template v-for="day in agendaDays" :key="day.dateStr">
           <section class="space-y-2">
@@ -52,6 +57,9 @@
                     </span>
                   </p>
                 </div>
+                <button v-if="workout.status !== 'completed'" @click="sessionToMove = workout" :aria-label="`Déplacer ${workoutName(workout)}`" title="Déplacer la séance" class="btn-icon text-brand hover:bg-brand-muted">
+                  <AppIcon name="calendar" />
+                </button>
                 <button @click="confirmDeletion(workout)" :aria-label="`Supprimer ${workoutName(workout)}`" title="Supprimer la séance" class="btn-icon text-brand hover:bg-brand-muted">
                   <AppIcon name="trash" />
                 </button>
@@ -86,6 +94,16 @@
         </section>
       </div>
     </div>
+
+    <MoveSession
+      v-if="sessionToMove"
+      :session="sessionToMove"
+      :title="workoutName(sessionToMove)"
+      :siblings="siblingsOf(sessionToMove)"
+      :planning="scheduledWorkouts"
+      @close="sessionToMove = null"
+      @saved="onSessionMoved"
+    />
 
     <!-- Modale de suppression -->
     <div v-if="isDeleteModalOpen" class="overlay">
@@ -300,12 +318,17 @@ import { ref, shallowRef, markRaw, computed, onMounted, onUnmounted } from 'vue'
 import AlarmBanner from '../components/AlarmBanner.vue'
 import AppIcon from '../components/AppIcon.vue'
 import ExerciseSummary from '../components/ExerciseSummary.vue'
+import MissedSessions from '../components/MissedSessions.vue'
+import MoveSession from '../components/MoveSession.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
 import { fetchMaxLoads } from '../lib/coach/maxLoads'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
 import { intervalSteps } from '../lib/intervals'
+import { removable } from '../lib/planning'
+import { programIdOf } from '../lib/programs'
+import { localToday } from '../lib/schedule'
 import { useGpsTracking } from '../lib/useGpsTracking'
 
 const scheduledWorkouts = ref([])
@@ -722,8 +745,9 @@ const fetchDashboardData = async () => {
 
   const { data: schedData, error } = await supabase
     .from('scheduled_workouts')
-    .select(`id, workout_id, workout_title, scheduled_date, scheduled_time, status, workouts ( title )`)
+    .select(`id, workout_id, workout_title, scheduled_date, scheduled_time, status, program_id, program_title, workouts ( title, program_id, programs ( title ) ), workout_set_logs ( id )`)
     .eq('user_id', user.id)
+    .limit(1, { referencedTable: 'workout_set_logs' }) // sert seulement à savoir s'il y en a
 
   loading.value = false
   if (error || !schedData) return
@@ -811,6 +835,29 @@ const weekSummary = computed(() => {
 })
 
 const workoutName = (workout) => workout?.workouts?.title || workout?.workout_title || "Séance d'entraînement"
+
+// Séances qui se suivent : celles du même programme, sinon les répétitions du même modèle
+const seriesKey = (session) => programIdOf(session) ?? session.workout_id ?? session.id
+
+const sessionToMove = ref(null)
+
+const siblingsOf = (session) => removable(scheduledWorkouts.value).filter(s =>
+  s.id !== session.id && seriesKey(s) === seriesKey(session))
+
+const onSessionMoved = () => {
+  sessionToMove.value = null
+  fetchDashboardData()
+}
+
+const missedGroups = computed(() => {
+  const today = localToday()
+  const missed = removable(scheduledWorkouts.value).filter(s => s.scheduled_date < today)
+  return [...new Map(missed.map(s => [seriesKey(s), s]))].map(([key, session]) => ({
+    key,
+    title: session.workouts?.programs?.title || workoutName(session),
+    sessions: scheduledWorkouts.value.filter(s => seriesKey(s) === key)
+  }))
+})
 
 const dayClass = (day) => {
   if (day.workouts.length > 0 && day.workouts.every(w => w.status === 'completed')) return 'bg-mint text-ink'
