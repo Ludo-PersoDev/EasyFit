@@ -210,16 +210,16 @@
                 </div>
               </div>
 
-              <!-- BOUTON DE DEMANDE DE SUGGESTION IA SOUS LE NOM DE CHAQUE EXERCICE -->
+              <!-- BOUTON DE SUGGESTION DU COACH SOUS LE NOM DE CHAQUE EXERCICE -->
               <div v-if="!item.is_cardio">
                 <button 
                   @click="fetchSingleAiSuggestion(item)" 
                   :disabled="item.isLoadingAi"
                   class="bg-purple-100 hover:bg-purple-200 text-purple-700 font-bold px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition active:scale-95 cursor-pointer disabled:opacity-50"
-                  title="Générer une suggestion IA pour cet exercice"
+                  title="Calculer la prochaine charge pour cet exercice"
                 >
                   <span>✨</span> 
-                  <span>{{ item.isLoadingAi ? 'Analyse en cours...' : 'Demander une suggestion IA' }}</span>
+                  <span>{{ item.isLoadingAi ? 'Analyse en cours...' : 'Suggestion du coach' }}</span>
                 </button>
               </div>
 
@@ -295,12 +295,12 @@
 
               <!-- CAS 2 : Exercice de Musculation classique -->
               <div v-else class="space-y-2">
-                <!-- BANDEAU DE SUGGESTION IA -->
+                <!-- BANDEAU DE SUGGESTION DU COACH -->
 				<div v-if="item.showAiSuggestion && item.aiRecommendation" class="bg-purple-50 border border-purple-200 p-3 rounded-xl flex items-center justify-between gap-3 shadow-2xs">
 				  <div class="flex items-center gap-2 text-xs text-purple-900">
 					<span>✨</span>
 					<div>
-					  <span class="font-bold">Conseil IA :</span> {{ item.aiRecommendation.text }}
+					  <span class="font-bold">Conseil du coach :</span> {{ item.aiRecommendation.text }}
 					</div>
 				  </div>
 				  <div class="flex items-center gap-1.5 flex-shrink-0">
@@ -388,6 +388,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { supabase } from '../lib/supabase'
+import { suggestProgression } from '../lib/coach/progression'
 
 const scheduledWorkouts = ref([])
 const weekOffset = ref(0)
@@ -826,7 +827,7 @@ const weekRangeLabel = computed(() => {
   return `${first.dayNumber} au ${last.dayNumber} ${new Date().toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' })}`
 })
 
-// Fonction pour récupérer la suggestion IA spécifique à un exercice donné depuis le bouton sous son nom
+// Suggestion de charge calculée par le moteur de règles (double progression), sans IA
 const fetchSingleAiSuggestion = async (item) => {
   item.isLoadingAi = true
 
@@ -837,8 +838,8 @@ const fetchSingleAiSuggestion = async (item) => {
     const fourWeeksAgo = new Date()
     fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28)
 
-    // On cible bien EXCLUSIVEMENT l'historique de cet exercice sur les 4 dernières semaines
-    const { data: historyData } = await supabase
+    // Historique de CET exercice sur les 4 dernières semaines
+    const { data: historyData, error } = await supabase
       .from('workout_set_logs')
       .select('weight, reps, set_number, created_at')
       .eq('user_id', user.id)
@@ -847,45 +848,17 @@ const fetchSingleAiSuggestion = async (item) => {
       .gte('created_at', fourWeeksAgo.toISOString())
       .order('created_at', { ascending: true })
 
-    // Appel à Gemini via l'Edge Function (la clé API reste côté serveur)
-    const prompt = `
-      Tu es un coach sportif expert. Analyse l'historique des 4 dernières semaines pour CET EXERCICE UNIQUEMENT (${item.exercise_name}).
-      Détermine s'il s'agit d'une progression ou d'une contre-performance, et propose la meilleure surcharge progressive (par le poids ou les répétitions).
-      
-      HISTORIQUE DE L'EXERCICE : ${JSON.stringify(historyData || [])}
-      EXERCICE ACTUEL : ${JSON.stringify({ name: item.exercise_name, sets: item.setsList.length, currentWeight: item.setsList[0]?.weight })}
+    if (error) throw error
 
-      Renvoie un objet JSON STRICT avec cette structure exacte :
-      { "weight": 62.5, "reps": 10, "text": "Analyse de tes perfs : passe à 62.5kg ou valide tes 10 reps." }
-    `
-
-    const { data: aiData, error: aiError } = await supabase.functions.invoke('gemini', {
-      body: { prompt }
+    item.aiRecommendation = suggestProgression({
+      exerciseName: item.exercise_name,
+      history: historyData || [],
+      targetReps: item.targetReps,
+      currentWeight: item.setsList[0]?.weight
     })
-
-    if (aiError) {
-      if (aiError.context?.status === 429) {
-        alert("Quota Gemini atteint (429). Patiente quelques secondes.")
-      } else {
-        console.error("Erreur appel IA :", aiError)
-      }
-      return
-    }
-
-    if (aiData.candidates && aiData.candidates[0]) {
-      let rawText = aiData.candidates[0].content.parts[0].text.trim()
-      rawText = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "")
-      const rec = JSON.parse(rawText)
-      
-      item.aiRecommendation = {
-        weight: Number(rec.weight) || (item.setsList[0]?.weight || 0),
-        reps: Number(rec.reps) || 10,
-        text: rec.text
-      }
-      item.showAiSuggestion = true
-    }
+    item.showAiSuggestion = true
   } catch (err) {
-    console.error("Erreur suggestion IA :", err)
+    console.error("Erreur suggestion du coach :", err)
   } finally {
     item.isLoadingAi = false
   }
@@ -961,6 +934,7 @@ const openExecutionModal = async (scheduledId) => {
 
         if (exercisesData) {
           let lastLogsMap = {}
+          let historyByEx = {}
           const exerciseNames = exercisesData.filter(ex => !ex.is_cardio && !(ex.duration_minutes > 0)).map(ex => ex.exercise_name)
 
           if (exerciseNames.length > 0 && user) {
@@ -985,6 +959,7 @@ const openExecutionModal = async (scheduledId) => {
                 groupedByEx[log.exercise_name].push(log)
               })
 
+              historyByEx = groupedByEx
               Object.keys(groupedByEx).forEach(exName => {
                 const logs = groupedByEx[exName]
                 const maxDate = logs.reduce((latest, l) => l.created_at > latest ? l.created_at : latest, logs[0].created_at)
@@ -1008,17 +983,12 @@ const openExecutionModal = async (scheduledId) => {
               if (matchedLastLogKey && lastLogsMap[matchedLastLogKey].length > 0) {
                 const lastSets = lastLogsMap[matchedLastLogKey]
                 
-                if (lastSets.length > 0) {
-                  const lastSet = lastSets[lastSets.length - 1]
-                  const suggestedWeight = lastSet.weight > 0 ? lastSet.weight : (ex.weight || 0)
-                  const suggestedReps = (lastSet.reps || 10) + 1
-
-                  aiRecommendation = {
-                    weight: suggestedWeight,
-                    reps: suggestedReps,
-                    text: `Basé sur la dernière séance : tenter ${suggestedWeight}kg x ${suggestedReps} reps`
-                  }
-                }
+                aiRecommendation = suggestProgression({
+                  exerciseName: ex.exercise_name,
+                  history: historyByEx[matchedLastLogKey] || lastSets,
+                  targetReps: ex.reps,
+                  currentWeight: ex.weight
+                })
 
                 lastSets.forEach(s => {
                   setsArray.push({
@@ -1053,6 +1023,7 @@ const openExecutionModal = async (scheduledId) => {
 
             return {
               exercise_name: ex.exercise_name,
+              targetReps: ex.reps || 10,
               defaultRest: (ex.rest_seconds && !isNaN(ex.rest_seconds)) ? Number(ex.rest_seconds) : 90,
               is_cardio: isCardio,
               duration_minutes: ex.duration_minutes ? Number(ex.duration_minutes) : 0,
@@ -1109,7 +1080,8 @@ const openExecutionModal = async (scheduledId) => {
 const applyAiSuggestion = (item) => {
   if (!item.aiRecommendation) return
   item.setsList.forEach(set => {
-    set.weight = item.aiRecommendation.weight
+    // Un poids à 0 signifie « pas de charge à imposer » (première fois, poids du corps)
+    if (item.aiRecommendation.weight > 0) set.weight = item.aiRecommendation.weight
     set.reps = item.aiRecommendation.reps
   })
   item.showAiSuggestion = false

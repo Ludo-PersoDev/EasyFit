@@ -11,8 +11,8 @@
       </button>
 
       <div>
-        <h3 class="text-lg font-bold text-gray-800">✨ Générateur de programme IA</h3>
-        <p class="text-xs text-gray-500 mt-1">L'IA va concevoir tes séances en se basant sur ton profil, ton matériel et ta base d'exercices.</p>
+        <h3 class="text-lg font-bold text-gray-800">✨ Générateur de programme</h3>
+        <p class="text-xs text-gray-500 mt-1">Le coach conçoit tes séances à partir de ton profil, de ton matériel et de ta base d'exercices.</p>
       </div>
 
       <!-- Formulaire de configuration de la génération -->
@@ -107,6 +107,7 @@
 <script setup>
 import { ref } from 'vue'
 import { supabase } from '../lib/supabase'
+import { generatePrograms } from '../lib/coach/programGenerator'
 
 const props = defineProps({
   isOpen: Boolean
@@ -141,69 +142,20 @@ const generateAndSaveWorkouts = async () => {
     // 3. Récupérer le catalogue des exercices
     const { data: exercisesCatalog } = await supabase
       .from('exercises')
-      .select('id, name, muscle_group, equipment')
+      .select('id, name, category, muscle_group, equipment')
 
-    // 4. Appel à Gemini via l'Edge Function (la clé API reste côté serveur)
-
-    const prompt = `
-      Tu es un coach sportif expert. Génère un programme d'entraînement complet sous forme de tableau JSON strict.
-      
-      ORIENTATION DEMANDÉE : ${sessionType.value}
-      
-      PARAMÈTRES UTILISATEUR :
-      - Objectif principal : ${profile?.goal || 'HEALTH'}
-      - Niveaux : Muscu (${profile?.level_strength || 'INTERMEDIATE'}), Cardio (${profile?.level_cardio || 'INTERMEDIATE'}), Mobilité (${profile?.level_mobility || 'INTERMEDIATE'})
-      - Matériel disponible : ${JSON.stringify(profile?.equipment_access || ['Poids du corps'])}
-      - Contraintes / Blessures : ${JSON.stringify(profile?.injuries_list || [])}
-      - Format : ${sessionsCount.value} séances, durée ~${sessionDuration.value} minutes.
-
-      RÈGLES STRICTES SELON L'ORIENTATION DEMANDÉE :
-      - Si HYPERTROPHY : Conçois exclusivement des séances orientées volume (formats de type 3 à 4 séries de 8 à 12 répétitions, temps de repos modérés de 60 à 90s). Interdiction totale de mettre du cardio ou de la course à pied.
-      - Si PURE_STRENGTH : Conçois exclusivement des séances de force pure (formats de type 5x5 ou charges lourdes, basées sur des mouvements polyarticulaires, reps basses de 3 à 6, et temps de repos longs de 2 à 3 minutes). Interdiction totale de mettre du cardio ou de la course à pied.
-      - Si RUNNING_CARDIO : Intègre en priorité de la course à pied, du fractionné ou du cardio.
-      - Si MOBILITY : Privilégie les étirements et la souplesse.
-      - Si HIIT : Fais du circuit training dynamique.
-      - Si MIXED : Fais intelligemment selon l'objectif renseigné sur le profil.
-
-      RÈGLES IMPORTANTES POUR LE CARDIO / FRACTIONNÉ (si applicable) :
-      - Pour les séances de course à pied / fractionné / HIIT, décompose la séance étape par étape sous forme de lignes distinctes.
-      - Utilise les champs "duration_minutes" et "distance_km" pour chaque occurrence cardio, et laisse-les à null pour la musculation (en utilisant "sets" et "reps").
-      - RÈGLE ÉCHAUFFEMENT / RETOUR AU CALME : Pour chaque séance de musculation (Hypertrophie ou Force), intègre systématiquement des exercices d'échauffement articulaire ou dynamique au tout début, et des exercices de retour au calme ou d'étirements à la toute fin.
-
-      CATALOGUE D'EXERCICES DISPONIBLES :
-      ${JSON.stringify(exercisesCatalog || [])}
-
-      FORMAT DE RÉPONSE ATTENDU (Uniquement un tableau JSON valide, sans balises markdown, sans texte additionnel) :
-      [
-        {
-          "title": "Nom de la séance",
-          "exercises": [
-            {
-              "exercise_name": "Nom exact de l'exercice",
-              "sets": 4,
-              "reps": 10,
-              "duration_minutes": null,
-              "distance_km": null,
-              "rest_seconds": 90,
-              "is_cardio": false,
-              "is_superset": false
-            }
-          ]
-        }
-      ]
-    `
-
-    const { data: result, error: aiError } = await supabase.functions.invoke('gemini', {
-      body: { prompt }
+    // 4. Génération par le moteur de règles (aucun appel externe)
+    const generatedWorkouts = generatePrograms({
+      profile,
+      exercises: exercisesCatalog || [],
+      sessionType: sessionType.value,
+      sessionsCount: sessionsCount.value,
+      duration: sessionDuration.value
     })
-    if (aiError) throw new Error("Erreur lors de l'appel à l'IA.")
 
-    if (!result.candidates || !result.candidates[0]) {
-      throw new Error("Erreur lors de la réponse de l'IA.")
+    if (generatedWorkouts.length === 0) {
+      throw new Error("Aucune séance n'a pu être générée avec ton matériel et tes contraintes.")
     }
-
-    const jsonString = result.candidates[0].content.parts[0].text
-    const generatedWorkouts = JSON.parse(jsonString)
 
     // 5. Enregistrer en base
     for (const workout of generatedWorkouts) {

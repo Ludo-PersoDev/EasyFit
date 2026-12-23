@@ -18,7 +18,7 @@
             @click="isAiModalOpen = true" 
             class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs lg:text-sm shadow-md transition active:scale-95"
           >
-            ✨ Générer avec l'IA
+            ✨ Générer un programme
           </button>
 
           <router-link to="/workout" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs lg:text-sm shadow-md transition active:scale-95">
