@@ -108,6 +108,7 @@
 import { ref } from 'vue'
 import { supabase } from '../lib/supabase'
 import { generatePrograms } from '../lib/coach/programGenerator'
+import { programTitle, saveProgram } from '../lib/programs'
 
 const props = defineProps({
   isOpen: Boolean
@@ -157,41 +158,12 @@ const generateAndSaveWorkouts = async () => {
       throw new Error("Aucune séance n'a pu être générée avec ton matériel et tes contraintes.")
     }
 
-    // 5. Enregistrer en base
-    for (const workout of generatedWorkouts) {
-      const { data: newWorkout, error: workoutError } = await supabase
-        .from('workouts')
-        .insert({
-          user_id: user.id,
-          title: workout.title
-        })
-        .select()
-        .single()
-
-      if (workoutError) throw workoutError
-
-      if (workout.exercises && workout.exercises.length > 0) {
-        const exercisesToInsert = workout.exercises.map((ex) => {
-          return {
-            workout_id: newWorkout.id,
-            exercise_name: ex.exercise_name,
-            sets: ex.sets || 1,
-            reps: ex.reps || 1,
-            duration_minutes: ex.duration_minutes !== undefined ? ex.duration_minutes : null,
-            distance_km: ex.distance_km !== undefined ? ex.distance_km : null,
-            rest_seconds: ex.rest_seconds || 0,
-            is_cardio: ex.is_cardio || false,
-            is_superset: ex.is_superset || false
-          }
-        })
-
-        const { error: exError } = await supabase
-          .from('workout_exercises')
-          .insert(exercisesToInsert)
-
-        if (exError) throw exError
-      }
-    }
+    // 5. Enregistrer le programme et ses séances
+    await saveProgram({
+      userId: user.id,
+      title: programTitle(sessionType.value, profile?.goal),
+      sessions: generatedWorkouts
+    })
 
     emit('saved')
     emit('close')
