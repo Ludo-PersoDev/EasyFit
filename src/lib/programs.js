@@ -1,5 +1,6 @@
 // Programmes : un programme regroupe les séances créées par une même génération.
 import { supabase } from './supabase'
+import { shouldTrackGps } from './gps'
 
 const TYPE_LABELS = {
   HYPERTROPHY: 'Hypertrophie',
@@ -74,6 +75,7 @@ export async function saveProgram({ userId, title, sessions }) {
         distance_km: ex.distance_km ?? null,
         rest_seconds: ex.rest_seconds || 0,
         is_cardio: ex.is_cardio || false,
+        enable_gps: shouldTrackGps(ex),
         is_superset: ex.is_superset || false,
       })),
     )

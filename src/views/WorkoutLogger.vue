@@ -88,7 +88,7 @@
                       Muscu
                     </button>
                     <button 
-                      @click="elem.item.is_cardio = true" 
+                      @click="setCardio(elem.item)" 
                       :class="elem.item.is_cardio ? 'bg-indigo-600 text-white shadow-xs' : 'text-gray-500'" 
                       class="px-3 py-1.5 rounded-md transition"
                     >
@@ -284,6 +284,7 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { supabase } from '../lib/supabase'
 import { useRouter, useRoute } from 'vue-router'
+import { detectGpsActivity, shouldTrackGps } from '../lib/gps'
 
 const router = useRouter()
 const route = useRoute()
@@ -355,7 +356,7 @@ onMounted(async () => {
           is_superset: ex.is_superset || false,
           duration_minutes: ex.duration_minutes || null,
           distance_km: ex.distance_km || null,
-          enable_gps: ex.enable_gps || false
+          enable_gps: shouldTrackGps(ex)
         }
       })
     }
@@ -488,6 +489,12 @@ const filteredExercises = computed(() => {
   })
 })
 
+const setCardio = (exercise) => {
+  if (exercise.is_cardio) return
+  exercise.is_cardio = true
+  exercise.enable_gps = detectGpsActivity(exercise.exercise_name) !== null
+}
+
 const pickExercise = (item) => {
   if (activeRowIndex.value !== null) {
     const catLower = String(item.category || '').toLowerCase()
@@ -496,6 +503,7 @@ const pickExercise = (item) => {
 
     exercises.value[activeRowIndex.value].exercise_name = item.name
     exercises.value[activeRowIndex.value].is_cardio = isCardio
+    exercises.value[activeRowIndex.value].enable_gps = isCardio && detectGpsActivity(item.name) !== null
     if (isCardio) {
       exercises.value[activeRowIndex.value].sets = 0
       exercises.value[activeRowIndex.value].reps = 0

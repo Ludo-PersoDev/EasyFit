@@ -219,6 +219,12 @@
                   </div>
 
                   <div v-if="session.cardioBlocks && session.cardioBlocks.length > 0" class="space-y-2">
+                    <div v-if="session.gps_segments.length > 1" class="bg-indigo-50/50 p-3 rounded-xl border border-indigo-100 flex items-center justify-between text-xs text-indigo-900 font-medium">
+                      <span>🗺️ Parcours complet : {{ session.distance_km }} km</span>
+                      <button @click.stop="openMapModal(session)" class="text-indigo-600 hover:underline font-bold text-xs cursor-pointer">
+                        Voir la carte →
+                      </button>
+                    </div>
                     <div v-for="cardio in session.cardioBlocks" :key="cardio.id" class="bg-gray-50 p-3 rounded-lg border border-gray-100 space-y-2">
                       <div class="flex justify-between items-center text-xs font-bold text-gray-700 border-b pb-1">
                         <span>🏃‍♂️ {{ cardio.exercise_name || 'Cardio' }}</span>
@@ -339,6 +345,7 @@ import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { supabase } from '../lib/supabase'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { averageSpeed, distanceKm, formatPace } from '../lib/gps'
 
 // Distingue, dans la liste, une séance supprimée (titre) d'un modèle existant (id)
 const DELETED_PREFIX = 'deleted:'
@@ -368,24 +375,16 @@ watch(isMapModalOpen, async (isOpen) => {
   }
 })
 
-const calculateGpsDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 6371
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLon = (lon2 - lon1) * Math.PI / 180
-  const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2)
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
-  return R * c
-}
-
 const initMap = () => {
   if (!mapContainer.value) return
   const path = selectedGpsSession.value?.gps_path
   if (!path || !Array.isArray(path) || path.length === 0) return
 
-  const normalizedPath = path.map(p => Array.isArray(p) ? { lat: p[0], lng: p[1], time: p.time || Date.now() } : p)
+  // Une séance de fractionné contient un tracé par étape : on ne les relie pas entre eux
+  const segments = (selectedGpsSession.value.gps_segments || [path]).map(segment =>
+    segment.map(p => Array.isArray(p) ? { lat: p[0], lng: p[1] } : p)
+  )
+  const normalizedPath = segments.flat()
 
   mapInstance = L.map(mapContainer.value).setView([normalizedPath[0].lat, normalizedPath[0].lng], 15)
 
@@ -397,36 +396,61 @@ const initMap = () => {
   const sessionMaxSpeed = Number(selectedGpsSession.value?.max_speed) || 0
   const ceilingSpeed = Math.max(sessionMaxSpeed, 8)
 
-  for (let i = 0; i < normalizedPath.length - 1; i++) {
-    const p1 = normalizedPath[i]
-    const p2 = normalizedPath[i + 1]
+  for (const segment of segments) {
+    for (let i = 0; i < segment.length - 1; i++) {
+      const p1 = segment[i]
+      const p2 = segment[i + 1]
 
-    const distKm = calculateGpsDistance(p1.lat, p1.lng, p2.lat, p2.lng)
-    const timeDiffHours = (p2.time && p1.time) ? (p2.time - p1.time) / 3600000 : 0
+      const distKm = distanceKm(p1, p2)
+      const timeDiffHours = (p2.time && p1.time) ? (p2.time - p1.time) / 3600000 : 0
     
-    let speed = timeDiffHours > 0 ? distKm / timeDiffHours : 0
-    if (speed > 30) speed = 0
+      let speed = timeDiffHours > 0 ? distKm / timeDiffHours : 0
+      if (speed > 90) speed = 0
 
-    let ratio = speed / ceilingSpeed
-    if (ratio > 1) ratio = 1
+      let ratio = speed / ceilingSpeed
+      if (ratio > 1) ratio = 1
 
-    const hue = (1 - ratio) * 120
-    const segmentColor = `hsl(${hue}, 100%, 45%)`
+      const hue = (1 - ratio) * 120
+      const segmentColor = `hsl(${hue}, 100%, 45%)`
 
-    L.polyline(
-      [[p1.lat, p1.lng], [p2.lat, p2.lng]],
-      {
-        color: segmentColor,
-        weight: 5,
-        opacity: 0.9,
-        lineCap: 'round',
-        lineJoin: 'round'
-      }
-    ).addTo(mapInstance)
+      L.polyline(
+        [[p1.lat, p1.lng], [p2.lat, p2.lng]],
+        {
+          color: segmentColor,
+          weight: 5,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round'
+        }
+      ).addTo(mapInstance)
+    }
   }
 
   const bounds = L.latLngBounds(normalizedPath.map(p => [p.lat, p.lng]))
   mapInstance.fitBounds(bounds, { padding: [40, 40] })
+}
+
+// Totaux d'une séance de cardio, qui peut compter plusieurs étapes (fractionné)
+const sumCardio = (logs) => {
+  const segments = logs
+    .map(log => log.gps_path)
+    .filter(path => Array.isArray(path) && path.length > 0)
+    .sort((a, b) => (a[0].time || 0) - (b[0].time || 0))
+  const distance = Number(logs.reduce((sum, log) => sum + (Number(log.distance_km) || 0), 0).toFixed(3))
+  const minutes = Number(logs.reduce((sum, log) => sum + (Number(log.duration_minutes) || 0), 0).toFixed(2))
+
+  // Les étapes sans distance (échauffement sur place...) ne comptent pas dans la vitesse
+  const movingMinutes = logs.reduce((sum, log) => sum + (log.distance_km > 0 ? Number(log.duration_minutes) || 0 : 0), 0)
+  return {
+    distance_km: distance,
+    duration_minutes: minutes,
+    avg_speed: averageSpeed(movingMinutes, distance),
+    avg_pace: formatPace(movingMinutes, distance),
+    max_speed: Math.max(...logs.map(log => Number(log.max_speed) || 0)),
+    gps_path: segments.flat(),
+    gps_segments: segments,
+    gpsPointsCount: segments.flat().length
+  }
 }
 
 const openMapModal = (session) => {
@@ -573,14 +597,6 @@ const fetchHistory = async () => {
 
       if (isCardioLog) {
         grouped[groupKey].isCardio = true
-        grouped[groupKey].distance_km = distVal
-        grouped[groupKey].duration_minutes = log.duration_minutes
-        grouped[groupKey].avg_speed = log.avg_speed
-        grouped[groupKey].avg_pace = log.avg_pace
-        grouped[groupKey].max_speed = log.max_speed
-        grouped[groupKey].gps_path = log.gps_path
-        grouped[groupKey].gpsPointsCount = log.gps_path ? log.gps_path.length : 0
-
         grouped[groupKey].cardioBlocks.push({
           ...log,
           distance_km: distVal,
@@ -602,8 +618,9 @@ const fetchHistory = async () => {
     })
 
     Object.values(grouped).forEach(g => {
-      if (g.cardioBlocks.length > 0 && g.sets.length === 0) {
-        g.isPureCardio = true
+      if (g.cardioBlocks.length > 0) {
+        Object.assign(g, sumCardio(g.cardioBlocks))
+        g.isPureCardio = g.sets.length === 0
       }
     })
 

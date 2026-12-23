@@ -238,7 +238,7 @@
               <div v-if="item.is_cardio" class="bg-white p-3.5 rounded-xl border border-gray-200 space-y-3 shadow-2xs">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-indigo-600">🏃‍♂️ Cardio :</span>
+                    <span class="text-xs font-bold text-indigo-600">{{ item.gpsActivity === 'BIKE' ? '🚴' : '🏃‍♂️' }} Cardio :</span>
                     <span v-if="item.duration_minutes" class="bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg text-xs font-extrabold">
                       ⏱️ {{ item.duration_minutes }} min
                     </span>
@@ -268,12 +268,13 @@
                   </div>
                 </div>
 
-                <div v-if="item.enableGps" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between">
-                  <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                    <span>🛰️ Suivi GPS configuré pour cet exercice</span>
-                  </div>
-                  <span v-if="isEffortTimerActive && activeGpsWatchId !== null" class="text-[10px] font-extrabold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full animate-pulse">
-                    En direct 📡
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                    <input type="checkbox" v-model="item.enableGps" :disabled="item === effortExercise" class="rounded w-4 h-4 cursor-pointer" />
+                    <span>🛰️ Suivi GPS</span>
+                  </label>
+                  <span v-if="item.enableGps && item === effortExercise && GPS_STATUS[gpsStatus]" :class="GPS_STATUS[gpsStatus].class" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                    {{ GPS_STATUS[gpsStatus].label }}
                   </span>
                 </div>
 
@@ -287,8 +288,14 @@
                     <p class="text-sm font-extrabold text-amber-400 font-mono">{{ (item.currentSpeed || 0).toFixed(1) }} <span class="text-[10px]">km/h</span></p>
                   </div>
                   <div>
-                    <p class="text-[9px] uppercase font-bold text-slate-400">Allure moy.</p>
-                    <p class="text-sm font-extrabold text-indigo-400 font-mono">{{ item.avgPace || '--' }} <span class="text-[10px]">/km</span></p>
+                    <template v-if="item.gpsActivity === 'BIKE'">
+                      <p class="text-[9px] uppercase font-bold text-slate-400">Vitesse moy.</p>
+                      <p class="text-sm font-extrabold text-indigo-400 font-mono">{{ (item.avgSpeed || 0).toFixed(1) }} <span class="text-[10px]">km/h</span></p>
+                    </template>
+                    <template v-else>
+                      <p class="text-[9px] uppercase font-bold text-slate-400">Allure moy.</p>
+                      <p class="text-sm font-extrabold text-indigo-400 font-mono">{{ item.avgPace || '--' }} <span class="text-[10px]">/km</span></p>
+                    </template>
                   </div>
                 </div>
 
@@ -397,9 +404,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, markRaw, computed, onMounted, onUnmounted } from 'vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
+import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
+import { useGpsTracking } from '../lib/useGpsTracking'
 
 const scheduledWorkouts = ref([])
 const weekOffset = ref(0)
@@ -423,124 +432,51 @@ const effortElapsedSeconds = ref(0)
 const isEffortTimerActive = ref(false)
 const isFreeRunMode = ref(false)
 let effortInterval = null
+let effortStartTime = 0
+const effortExercise = shallowRef(null)
 
 // Alarme & Bips
 const isAlarmRinging = ref(false)
 const alarmMessage = ref("Temps de repos terminé !")
 let alarmInterval = null
 
-// Gestion du suivi GPS couplé au chrono d'effort
-let activeGpsWatchId = null
-let gpsRoutePoints = []
-let lastGpsPosition = null
+// Suivi GPS couplé au chrono d'effort
+const { gpsStatus, startTrack, endTrack, stopGps } = useGpsTracking()
 
-const calculateGpsDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 6371
-  const dLat = (lat2 - lat1) * (Math.PI / 180)
-  const dLon = (lon2 - lon1) * (Math.PI / 180)
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2)
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  return R * c
+const GPS_STATUS = {
+  searching: { label: 'Recherche du signal…', class: 'bg-amber-100 text-amber-800 animate-pulse' },
+  weak: { label: 'Signal faible', class: 'bg-amber-100 text-amber-800' },
+  ok: { label: 'En direct 📡', class: 'bg-emerald-100 text-emerald-800 animate-pulse' },
+  denied: { label: 'Localisation refusée : autorise-la dans le navigateur', class: 'bg-red-100 text-red-700' },
+  unsupported: { label: 'GPS indisponible sur cet appareil', class: 'bg-red-100 text-red-700' }
 }
 
 const startGpsTrackingForExercise = (exercise) => {
-  if (!('geolocation' in navigator)) {
-    alert("La géolocalisation n'est pas supportée par votre appareil.")
-    return
-  }
-
-  stopGpsTracking()
-  gpsRoutePoints = []
-  lastGpsPosition = null
-
   const targetDistanceKm = Number(exercise.distance_km_target) || 0
   let distanceAlertTriggered = false
 
   exercise.distance_km = 0
   exercise.currentSpeed = 0
   exercise.maxSpeed = 0
-  exercise.avgPace = "--"
+  exercise.avgSpeed = 0
+  exercise.avgPace = '--'
+  exercise.gpsPath = null
 
-  activeGpsWatchId = navigator.geolocation.watchPosition(
-    (position) => {
-      const { latitude, longitude, speed, timestamp } = position.coords
-      const now = timestamp || Date.now()
+  startTrack(exercise.gpsActivity, (track) => {
+    const elapsedMinutes = (Date.now() - effortStartTime) / 60000
+    exercise.gpsPath = markRaw(track.path)
+    exercise.distance_km = Number(track.distanceKm.toFixed(3))
+    exercise.currentSpeed = track.currentSpeed
+    exercise.maxSpeed = track.maxSpeed
+    exercise.avgSpeed = averageSpeed(elapsedMinutes, track.distanceKm)
+    exercise.avgPace = formatPace(elapsedMinutes, track.distanceKm)
 
-      let currentSpeedKmH = 0
-      if (speed !== null && speed >= 0) {
-        currentSpeedKmH = speed * 3.6
-        exercise.currentSpeed = currentSpeedKmH
-      }
-
-      if (lastGpsPosition) {
-        const dist = calculateGpsDistance(
-          lastGpsPosition.latitude,
-          lastGpsPosition.longitude,
-          latitude,
-          longitude
-        )
-
-        const timeDiffSeconds = (now - lastGpsPosition.time) / 1000
-        const calculatedSpeedKmH = timeDiffSeconds > 0 ? (dist / (timeDiffSeconds / 3600)) : 0
-
-        if (dist >= 0.001 && calculatedSpeedKmH < 45) {
-          exercise.distance_km = Number(((exercise.distance_km || 0) + dist).toFixed(3))
-          gpsRoutePoints.push({ lat: latitude, lng: longitude, time: now })
-          
-          if (currentSpeedKmH === 0 && calculatedSpeedKmH > 0) {
-            exercise.currentSpeed = calculatedSpeedKmH
-          }
-
-          const activeSpeed = currentSpeedKmH > 0 ? currentSpeedKmH : calculatedSpeedKmH
-          if (activeSpeed > (exercise.maxSpeed || 0) && activeSpeed < 50) {
-            exercise.maxSpeed = Number(activeSpeed.toFixed(1))
-          }
-
-          if (targetDistanceKm > 0 && exercise.distance_km >= targetDistanceKm && !distanceAlertTriggered) {
-            distanceAlertTriggered = true
-            triggerAlarm(`Objectif de ${targetDistanceKm} kilomètres atteint ! Continuez sur votre lancée !`)
-            exercise.completed = true
-          }
-
-          if (exercise.distance_km > 0) {
-            const totalMinutesElapsed = isFreeRunMode.value 
-              ? (effortElapsedSeconds.value / 60) 
-              : (((exercise.duration_minutes || 0) * 60 - effortTimeRemaining.value) / 60)
-
-            if (totalMinutesElapsed > 0) {
-              const paceDecimal = totalMinutesElapsed / exercise.distance_km
-              const paceMin = Math.floor(paceDecimal)
-              const paceSec = Math.round((paceDecimal - paceMin) * 60)
-              exercise.avgPace = `${paceMin}'${paceSec.toString().padStart(2, '0')}`
-            }
-          }
-          lastGpsPosition = { latitude, longitude, time: now }
-        }
-      } else {
-        lastGpsPosition = { latitude, longitude, time: now }
-        gpsRoutePoints.push({ lat: latitude, lng: longitude, time: now })
-      }
-    },
-    (error) => {
-      console.error("Erreur GPS :", error)
-    },
-    { 
-      enableHighAccuracy: true, 
-      maximumAge: 0,
-      timeout: 3000
+    if (targetDistanceKm > 0 && track.distanceKm >= targetDistanceKm && !distanceAlertTriggered) {
+      distanceAlertTriggered = true
+      triggerAlarm(`Objectif de ${targetDistanceKm} kilomètres atteint ! Continuez sur votre lancée !`)
+      exercise.completed = true
     }
-  )
-}
-
-const stopGpsTracking = () => {
-  if (activeGpsWatchId !== null) {
-    navigator.geolocation.clearWatch(activeGpsWatchId)
-    activeGpsWatchId = null
-  }
-  lastGpsPosition = null
+  })
 }
 
 const playBeep = () => {
@@ -597,28 +533,32 @@ const stopAlarm = () => {
 }
 
 const startCardioEffort = (block, exercise) => {
+  stopEffortTimer()
+  stopRestTimer()
   exercise.completed = false
+
+  // Relance après un arrêt : on repart de la durée prévue, pas de la durée mesurée.
+  if (exercise.measuredMinutes != null && exercise.measuredMinutes === exercise.duration_minutes) {
+    exercise.duration_minutes = exercise.plannedMinutes
+  }
+  exercise.measuredMinutes = null
   const effortMinutes = Number(exercise.duration_minutes) || 0
-  
+  exercise.plannedMinutes = effortMinutes
+
+  effortStartTime = Date.now()
+  effortExercise.value = exercise
+  isEffortTimerActive.value = true
+
   if (exercise.enableGps) {
     startGpsTrackingForExercise(exercise)
   }
 
-  if (effortInterval) {
-    clearInterval(effortInterval)
-    effortInterval = null
-  }
-  stopAlarm()
-
-  isEffortTimerActive.value = true
-
   if (effortMinutes <= 0) {
     isFreeRunMode.value = true
     effortElapsedSeconds.value = 0
-    const startTime = Date.now()
 
     effortInterval = setInterval(() => {
-      const secondsElapsed = Math.floor((Date.now() - startTime) / 1000)
+      const secondsElapsed = Math.floor((Date.now() - effortStartTime) / 1000)
       effortElapsedSeconds.value = secondsElapsed
       exercise.duration_minutes = Number((secondsElapsed / 60).toFixed(1))
     }, 200)
@@ -626,7 +566,7 @@ const startCardioEffort = (block, exercise) => {
   } else {
     isFreeRunMode.value = false
     const effortSeconds = effortMinutes * 60
-    const targetTime = Date.now() + effortSeconds * 1000
+    const targetTime = effortStartTime + effortSeconds * 1000
     effortTimeRemaining.value = effortSeconds
 
     effortInterval = setInterval(() => {
@@ -641,24 +581,38 @@ const startCardioEffort = (block, exercise) => {
         effortInterval = null
         isEffortTimerActive.value = false
         
-        if (exercise.enableGps) {
-          stopGpsTracking()
-        }
-
-        triggerAlarm("Effort terminé ! C'est l'heure du repos.")
+        effortExercise.value = null
         exercise.completed = true
+        endGpsTracking()
 
         const exerciseIndex = block.exercises.indexOf(exercise)
         const isLastExerciseInBlock = exerciseIndex === block.exercises.length - 1
-        if (isLastExerciseInBlock && exercise.defaultRest > 0) {
-          startRestTimer(exercise.defaultRest)
-        }
+        const hasRest = isLastExerciseInBlock && exercise.defaultRest > 0
+        triggerAlarm(hasRest ? "Effort terminé ! C'est l'heure du repos." : 'Effort terminé ! Passez à la suite.')
+        if (hasRest) startRestTimer(exercise.defaultRest)
       }
     }, 200)
   }
 }
 
+// Coupe le GPS dès qu'aucun exercice restant n'en a besoin.
+const endGpsTracking = () => {
+  endTrack()
+  const remaining = executionBlocks.value.some(block =>
+    block.exercises.some(ex => ex.is_cardio && ex.enableGps && !ex.completed)
+  )
+  if (!remaining) stopGps()
+}
+
 const stopEffortTimer = () => {
+  const exercise = effortExercise.value
+  if (exercise) {
+    // Arrêt manuel : on garde la durée réelle pour que vitesse et allure soient justes.
+    exercise.measuredMinutes = Number(((Date.now() - effortStartTime) / 60000).toFixed(2))
+    exercise.duration_minutes = exercise.measuredMinutes
+    effortExercise.value = null
+    endGpsTracking()
+  }
   if (effortInterval) {
     clearInterval(effortInterval)
     effortInterval = null
@@ -667,7 +621,6 @@ const stopEffortTimer = () => {
   effortElapsedSeconds.value = 0
   isEffortTimerActive.value = false
   isFreeRunMode.value = false
-  stopGpsTracking()
   stopAlarm()
 }
 
@@ -716,9 +669,9 @@ const formatTime = (totalSeconds) => {
 }
 
 const closeExecutionModal = () => {
-  stopGpsTracking()
   stopRestTimer()
   stopEffortTimer()
+  stopGps()
   isExecutionModalOpen.value = false
 }
 
@@ -773,25 +726,23 @@ const fetchDashboardData = async () => {
   // workout_id est vide quand le modèle a été supprimé après la séance
   const workoutIds = [...new Set(schedData.map(s => s.workout_id).filter(Boolean))]
   
-  let cardioMap = {}
+  let gpsMap = {}
   if (workoutIds.length > 0) {
     const { data: exData } = await supabase
       .from('workout_exercises')
-      .select('workout_id, is_cardio, duration_minutes')
+      .select('workout_id, exercise_name, is_cardio, duration_minutes, enable_gps')
       .in('workout_id', workoutIds)
 
     if (exData) {
       exData.forEach(ex => {
-        if (ex.is_cardio || (ex.duration_minutes !== null && ex.duration_minutes > 0)) {
-          cardioMap[ex.workout_id] = true
-        }
+        if (shouldTrackGps(ex)) gpsMap[ex.workout_id] = true
       })
     }
   }
 
   scheduledWorkouts.value = schedData.map(s => ({
     ...s,
-    hasGps: !!cardioMap[s.workout_id]
+    hasGps: !!gpsMap[s.workout_id]
   }))
 }
 
@@ -906,24 +857,29 @@ const openExecutionModal = async (scheduledId) => {
       if (existingLogs && existingLogs.length > 0) {
         const map = {}
         existingLogs.forEach(log => {
-          if (!map[log.exercise_name]) {
-            map[log.exercise_name] = {
+          // Chaque étape de cardio garde sa propre ligne, même si le nom se répète (fractionné)
+          const key = log.is_cardio ? log.id : log.exercise_name
+          if (!map[key]) {
+            map[key] = {
               exercise_name: log.exercise_name,
-              defaultRest: 90,
+              defaultRest: log.is_cardio ? 0 : 90,
               is_cardio: log.is_cardio || false,
               duration_minutes: log.duration_minutes || 0,
               distance_km: log.distance_km || 0,
               distance_km_target: log.distance_km || 0,
-              enableGps: true,
+              gpsActivity: detectGpsActivity(log.exercise_name),
+              enableGps: Boolean(log.gps_path?.length) || shouldTrackGps(log),
+              gpsPath: log.gps_path ? markRaw(log.gps_path) : null,
               currentSpeed: 0,
               maxSpeed: log.max_speed || 0,
+              avgSpeed: Number(log.avg_speed) || 0,
               avgPace: log.avg_pace || '--',
               setsList: [],
               completed: true
             }
           }
           if (!log.is_cardio && (log.weight > 0 || log.set_number > 0)) {
-            map[log.exercise_name].setsList.push({
+            map[key].setsList.push({
               weight: log.weight > 0 ? log.weight : null,
               reps: log.reps,
               completed: true
@@ -1036,14 +992,18 @@ const openExecutionModal = async (scheduledId) => {
             return {
               exercise_name: ex.exercise_name,
               targetReps: ex.reps || 10,
-              defaultRest: (ex.rest_seconds && !isNaN(ex.rest_seconds)) ? Number(ex.rest_seconds) : 90,
+              // En cardio, 0 signifie « pas de repos » : les étapes s'enchaînent
+              defaultRest: Number(ex.rest_seconds) || (isCardio ? 0 : 90),
               is_cardio: isCardio,
               duration_minutes: ex.duration_minutes ? Number(ex.duration_minutes) : 0,
               distance_km: initialDistance,
               distance_km_target: initialDistance,
-              enableGps: true,
+              gpsActivity: detectGpsActivity(ex.exercise_name),
+              enableGps: shouldTrackGps(ex),
+              gpsPath: null,
               currentSpeed: 0,
               maxSpeed: 0,
+              avgSpeed: 0,
               avgPace: '--',
               is_superset: Boolean(ex.is_superset),
               setsList: setsArray,
@@ -1124,17 +1084,22 @@ const addSet = (exercise) => {
 }
 
 const finishWorkout = async () => {
-  stopGpsTracking()
   stopRestTimer()
   stopEffortTimer()
+  stopGps()
   
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
 
-  await supabase
+  const { data: previousLogs, error: previousError } = await supabase
     .from('workout_set_logs')
-    .delete()
+    .select('id')
     .eq('scheduled_workout_id', activeScheduledId.value)
+
+  if (previousError) {
+    alert("Erreur lors de l'enregistrement : " + previousError.message)
+    return
+  }
 
   let logsToInsert = []
   executionBlocks.value.forEach(block => {
@@ -1168,12 +1133,10 @@ const finishWorkout = async () => {
           is_cardio: true,
           duration_minutes: finalDuration,
           distance_km: finalDist,
-          gps_path: gpsRoutePoints.length > 0 ? gpsRoutePoints : null,
-          avg_speed: (finalDist > 0 && finalDuration > 0) 
-            ? Number((finalDist / (finalDuration / 60)).toFixed(1)) 
-            : 0,
+          gps_path: item.gpsPath?.length > 0 ? item.gpsPath : null,
+          avg_speed: averageSpeed(finalDuration, finalDist),
           max_speed: item.maxSpeed || 0,
-          avg_pace: item.avgPace || '--'
+          avg_pace: formatPace(finalDuration, finalDist)
         })
       }
     })
@@ -1186,6 +1149,19 @@ const finishWorkout = async () => {
   if (insertError) {
     alert("Erreur lors de l'enregistrement : " + insertError.message)
     return
+  }
+
+  // Les anciens résultats ne sont effacés qu'une fois les nouveaux enregistrés
+  if (previousLogs.length > 0) {
+    const { error: deleteError } = await supabase
+      .from('workout_set_logs')
+      .delete()
+      .in('id', previousLogs.map(log => log.id))
+
+    if (deleteError) {
+      alert("Les anciens résultats n'ont pas pu être remplacés : " + deleteError.message)
+      return
+    }
   }
 
   const { error: updateError } = await supabase
@@ -1237,9 +1213,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  stopGpsTracking()
   stopRestTimer()
   stopEffortTimer()
+  stopGps()
   stopAlarm()
 })
 </script>
