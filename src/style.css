@@ -4,7 +4,7 @@
 
 @layer base {
   body {
-    @apply bg-white text-ink font-sans antialiased;
+    @apply bg-white text-ink font-sans antialiased pt-[env(safe-area-inset-top)];
   }
 
   /* Sans les flèches, les nombres restent centrés */
@@ -47,7 +47,7 @@
     @apply w-full min-h-[52px] px-4 rounded-2xl border-2 border-transparent bg-brand-soft text-base font-medium text-ink placeholder:text-ink-soft placeholder:font-normal outline-none transition focus:border-brand;
   }
   .overlay {
-    @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-ink/60;
+    @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center pt-[env(safe-area-inset-top)] sm:p-4 bg-ink/60;
   }
   .sheet {
     @apply relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-[32px] sm:rounded-[32px] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))];

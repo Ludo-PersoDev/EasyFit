@@ -11,6 +11,8 @@
 
       <div class="relative -mt-8 sm:mt-6 lg:mt-0 bg-white rounded-t-[32px] sm:rounded-none px-4 sm:px-0 pt-6 sm:pt-0 pb-6 min-h-[50dvh] space-y-6">
 
+        <InstallCard dismissible />
+
         <!-- Semaine -->
         <section>
           <div class="flex items-center justify-between">
@@ -130,7 +132,7 @@
 
     <!-- Séance en cours -->
     <div v-if="isExecutionModalOpen" class="overlay">
-      <div class="relative w-full h-dvh sm:h-auto sm:max-h-[92dvh] sm:max-w-xl flex flex-col bg-brand-soft sm:rounded-[32px] overflow-hidden">
+      <div class="relative w-full h-full sm:h-auto sm:max-h-[92dvh] sm:max-w-xl flex flex-col bg-brand-soft sm:rounded-[32px] overflow-hidden">
 
         <header class="shrink-0 bg-brand text-white rounded-b-[32px] pl-5 pr-3 pt-3 pb-5">
           <div class="flex items-center gap-2">
@@ -322,6 +324,7 @@ import AppIcon from '../components/AppIcon.vue'
 import ExerciseSummary from '../components/ExerciseSummary.vue'
 import MissedSessions from '../components/MissedSessions.vue'
 import MoveSession from '../components/MoveSession.vue'
+import InstallCard from '../components/InstallCard.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
@@ -331,6 +334,8 @@ import { intervalSteps } from '../lib/intervals'
 import { removable } from '../lib/planning'
 import { programIdOf } from '../lib/programs'
 import { localToday } from '../lib/schedule'
+import { isNativeApp } from '../lib/nativeSession'
+import { useAlerts } from '../lib/useAlerts'
 import { useGpsTracking } from '../lib/useGpsTracking'
 
 const scheduledWorkouts = ref([])
@@ -351,6 +356,7 @@ const restTimeRemaining = ref(0)
 const restDuration = ref(0)
 const isTimerActive = ref(false)
 let timerInterval = null
+let checkRestEnd = null
 
 // Minuteur / Chrono d'Effort (Cardio)
 const effortTimeRemaining = ref(0)
@@ -358,22 +364,30 @@ const effortElapsedSeconds = ref(0)
 const isEffortTimerActive = ref(false)
 const isFreeRunMode = ref(false)
 let effortInterval = null
+let checkEffortEnd = null
 let effortStartTime = 0
 const effortExercise = shallowRef(null)
 
 // Alarme & Bips
 const isAlarmRinging = ref(false)
 const alarmMessage = ref("Temps de repos terminé !")
-let alarmInterval = null
+const alerts = useAlerts({
+  onDeadline: () => {
+    checkEffortEnd?.()
+    checkRestEnd?.()
+  },
+  onAlarmStopped: () => { isAlarmRinging.value = false }
+})
 
 // Suivi GPS couplé au chrono d'effort
-const { gpsStatus, startTrack, endTrack, stopGps } = useGpsTracking()
+const { gpsStatus, openGps, startTrack, endTrack, stopGps } = useGpsTracking()
 
 const GPS_STATUS = {
   searching: { label: 'Recherche du signal…', class: 'bg-amber-100 text-amber-800' },
   weak: { label: 'Signal faible', class: 'bg-amber-100 text-amber-800' },
   ok: { label: 'En direct', class: 'bg-mint text-ink' },
-  denied: { label: 'Localisation refusée : autorise-la dans le navigateur', class: 'bg-red-100 text-red-700' },
+  denied: { label: isNativeApp ? 'Position exacte refusée : autorise-la dans les réglages du téléphone' : 'Localisation refusée : autorise-la dans le navigateur', class: 'bg-red-100 text-red-700' },
+  disabled: { label: 'Localisation désactivée sur le téléphone', class: 'bg-red-100 text-red-700' },
   unsupported: { label: 'GPS indisponible sur cet appareil', class: 'bg-red-100 text-red-700' }
 }
 
@@ -400,82 +414,22 @@ const startGpsTrackingForExercise = (exercise) => {
     if (targetDistanceKm > 0 && track.distanceKm >= targetDistanceKm && !distanceAlertTriggered) {
       distanceAlertTriggered = true
       const message = `Objectif de ${targetDistanceKm} kilomètres atteint ! Continuez sur votre lancée !`
-      if (chain.value) announce(message)
+      if (chain.value) alerts.announce(message)
       else triggerAlarm(message)
       exercise.completed = true
     }
   })
 }
 
-// Créé au premier appui puis réutilisé : sans geste, le téléphone bloque le son.
-let audioCtx = null
-const unlockAudio = () => {
-  try {
-    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)()
-    if (audioCtx.state === 'suspended') audioCtx.resume()
-  } catch (e) {}
-}
-
-const playBeep = () => {
-  unlockAudio()
-  try {
-    const oscillator = audioCtx.createOscillator()
-    const gainNode = audioCtx.createGain()
-
-    oscillator.type = 'sine'
-    oscillator.frequency.setValueAtTime(880, audioCtx.currentTime)
-    gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime)
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.4)
-
-    oscillator.connect(gainNode)
-    gainNode.connect(audioCtx.destination)
-
-    oscillator.start()
-    oscillator.stop(audioCtx.currentTime + 0.4)
-  } catch (e) {}
-}
-
-const speak = (msg) => {
-  try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(msg)
-      utterance.lang = 'fr-FR'
-      window.speechSynthesis.speak(utterance)
-    }
-  } catch (e) {}
-}
-
-// Annonce brève, sans alarme à couper : utilisée pendant l'enchaînement
-const announce = (msg) => {
-  playBeep()
-  speak(msg)
-}
-
 const triggerAlarm = (msg = "Temps de repos terminé !") => {
   alarmMessage.value = msg
   isAlarmRinging.value = true
-  speak(msg)
-
-  playBeep()
-
-  if (alarmInterval) clearInterval(alarmInterval)
-  alarmInterval = setInterval(() => {
-    playBeep()
-  }, 1200)
+  alerts.ring(msg)
 }
 
 const stopAlarm = () => {
   isAlarmRinging.value = false
-  if (alarmInterval) {
-    clearInterval(alarmInterval)
-    alarmInterval = null
-  }
-  try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-    }
-  } catch (e) {}
+  alerts.silence()
 }
 
 // Enchaînement du fractionné : { steps, current }, ou null hors enchaînement
@@ -502,8 +456,10 @@ const chainNextLabel = computed(() => {
 })
 
 const launchCardio = (block, exercise) => {
-  unlockAudio()
+  alerts.unlock()
   const steps = intervalSteps(executionBlocks.value, exercise)
+  // Ouvert dès maintenant : le téléphone refuse d'activer le GPS plus tard, écran éteint
+  if (steps.some(step => step.exercise.enableGps)) openGps()
   chain.value = null
   if (steps.length > 0) startChainStep(steps, steps.find(step => step.exercise === exercise))
   else startCardioEffort(block, exercise)
@@ -512,7 +468,7 @@ const launchCardio = (block, exercise) => {
 const startChainStep = (steps, step) => {
   startCardioEffort(step.block, step.exercise)
   chain.value = { steps, current: step }
-  announce(step.exercise.exercise_name)
+  alerts.announce(step.exercise.exercise_name)
 
   const blockIndex = executionBlocks.value.indexOf(step.block)
   const exerciseIndex = step.block.exercises.indexOf(step.exercise)
@@ -533,7 +489,7 @@ const goToNextChainStep = () => {
 const endChainStep = () => {
   const rest = restAfter(chain.value.current)
   if (rest > 0 && nextChainStep()) {
-    announce(`Repos, ${rest} secondes`)
+    alerts.announce(`Repos, ${rest} secondes`)
     startRestTimer(rest, goToNextChainStep)
   } else {
     goToNextChainStep()
@@ -582,6 +538,7 @@ const startCardioEffort = (block, exercise) => {
     isFreeRunMode.value = true
     effortElapsedSeconds.value = 0
 
+    alerts.setTimer('effort', { title: exercise.exercise_name, since: effortStartTime })
     effortInterval = setInterval(() => {
       const secondsElapsed = Math.floor((Date.now() - effortStartTime) / 1000)
       effortElapsedSeconds.value = secondsElapsed
@@ -594,7 +551,9 @@ const startCardioEffort = (block, exercise) => {
     const targetTime = effortStartTime + effortSeconds * 1000
     effortTimeRemaining.value = effortSeconds
 
-    effortInterval = setInterval(() => {
+    alerts.setTimer('effort', { title: exercise.exercise_name, until: targetTime, fallback: 'Effort terminé !' })
+
+    checkEffortEnd = () => {
       const now = Date.now()
       const remainingMs = targetTime - now
       const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000))
@@ -602,8 +561,7 @@ const startCardioEffort = (block, exercise) => {
       effortTimeRemaining.value = remainingSec
 
       if (remainingSec <= 0 || remainingMs <= 0) {
-        clearInterval(effortInterval)
-        effortInterval = null
+        clearEffortTimer()
         isEffortTimerActive.value = false
         
         effortExercise.value = null
@@ -619,7 +577,8 @@ const startCardioEffort = (block, exercise) => {
         triggerAlarm(rest > 0 ? "Effort terminé ! C'est l'heure du repos." : 'Effort terminé ! Passez à la suite.')
         if (rest > 0) startRestTimer(rest)
       }
-    }, 200)
+    }
+    effortInterval = setInterval(checkEffortEnd, 200)
   }
 }
 
@@ -632,6 +591,13 @@ const endGpsTracking = () => {
   if (!remaining) stopGps()
 }
 
+const clearEffortTimer = () => {
+  clearInterval(effortInterval)
+  effortInterval = null
+  checkEffortEnd = null
+  alerts.setTimer('effort', null)
+}
+
 const stopEffortTimer = () => {
   const exercise = effortExercise.value
   if (exercise) {
@@ -641,10 +607,7 @@ const stopEffortTimer = () => {
     effortExercise.value = null
     endGpsTracking()
   }
-  if (effortInterval) {
-    clearInterval(effortInterval)
-    effortInterval = null
-  }
+  clearEffortTimer()
   effortTimeRemaining.value = 0
   effortElapsedSeconds.value = 0
   isEffortTimerActive.value = false
@@ -652,20 +615,26 @@ const stopEffortTimer = () => {
   stopAlarm()
 }
 
+const clearRestTimer = () => {
+  clearInterval(timerInterval)
+  timerInterval = null
+  checkRestEnd = null
+  alerts.setTimer('rest', null)
+}
+
 const startRestTimer = (seconds, onEnd = () => triggerAlarm("Repos terminé, c'est reparti !")) => {
   const safeSeconds = Number(seconds) > 0 ? Number(seconds) : 90
   
-  if (timerInterval) {
-    clearInterval(timerInterval)
-    timerInterval = null
-  }
+  clearRestTimer()
 
   const targetTime = Date.now() + safeSeconds * 1000
   restTimeRemaining.value = safeSeconds
   restDuration.value = safeSeconds
   isTimerActive.value = true
 
-  timerInterval = setInterval(() => {
+  alerts.setTimer('rest', { title: 'Repos', until: targetTime, fallback: "Repos terminé, c'est reparti !" })
+
+  checkRestEnd = () => {
     const now = Date.now()
     const remainingMs = targetTime - now
     const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000))
@@ -673,19 +642,16 @@ const startRestTimer = (seconds, onEnd = () => triggerAlarm("Repos terminé, c'e
     restTimeRemaining.value = remainingSec
 
     if (remainingSec <= 0 || remainingMs <= 0) {
-      clearInterval(timerInterval)
-      timerInterval = null
+      clearRestTimer()
       isTimerActive.value = false
       onEnd()
     }
-  }, 200)
+  }
+  timerInterval = setInterval(checkRestEnd, 200)
 }
 
 const stopRestTimer = () => {
-  if (timerInterval) {
-    clearInterval(timerInterval)
-    timerInterval = null
-  }
+  clearRestTimer()
   restTimeRemaining.value = 0
   isTimerActive.value = false
   stopAlarm()
@@ -700,6 +666,7 @@ const formatTime = (totalSeconds) => {
 const closeExecutionModal = () => {
   stopChain()
   stopGps()
+  alerts.close()
   isExecutionModalOpen.value = false
 }
 
@@ -1200,7 +1167,8 @@ const addSet = (exercise) => {
 const finishWorkout = async () => {
   stopChain()
   stopGps()
-  
+  alerts.close()
+
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
 
@@ -1329,5 +1297,6 @@ onUnmounted(() => {
   stopChain()
   stopGps()
   stopAlarm()
+  alerts.close({ dispose: true })
 })
 </script>

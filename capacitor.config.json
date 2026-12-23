@@ -1,0 +1,8 @@
+{
+  "appId": "fr.ludopersodev.easyfit",
+  "appName": "EasyFit",
+  "webDir": "dist",
+  "android": {
+    "useLegacyBridge": true
+  }
+}

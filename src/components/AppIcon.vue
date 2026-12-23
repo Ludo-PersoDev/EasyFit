@@ -31,6 +31,7 @@ const ICONS = {
   edit: ['M4 20l1-4L16 5l3 3L8 19z', 'M14 7l3 3'],
   trash: ['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],
   info: ['M12 21a9 9 0 100-18 9 9 0 000 18z', 'M12 11v5M12 8v.01'],
+  download: ['M12 4v11M7 10.5l5 5 5-5M5 20h14'],
   calendar: ['M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'],
 }
 

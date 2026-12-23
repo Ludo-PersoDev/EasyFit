@@ -1,5 +1,33 @@
-# Vue 3 + Vite
+# EasyFit
 
-This template should help get you started developing with Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+Suivi de musculation et de cardio. Vue 3, Vite et Tailwind, base Supabase.
 
-Learn more about IDE Support for Vue in the [Vue Docs Scaling up Guide](https://vuejs.org/guide/scaling-up/tooling.html#ide-support).
+Le même code donne deux versions :
+
+- **le site (PWA)**, publié par Vercel à chaque mise à jour de `main` ;
+- **l'app Android**, emballée avec Capacitor (dossier `android/`). Elle ajoute le GPS, les minuteurs et les alertes écran éteint.
+
+## Développement
+
+Fichier `.env` à la racine : `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY`.
+
+```sh
+npm install
+npm run dev
+```
+
+## App Android
+
+Il faut Node 24 ou plus, un JDK 21 et le SDK Android 37.
+
+1. Augmenter `versionCode` et `versionName` dans `android/app/build.gradle`.
+2. Copier la clé de signature `easyfit.jks` et `keystore.properties` dans `android/`. Ces fichiers ne vont jamais dans le dépôt, qui est public. Sans la même clé, le téléphone refuse la mise à jour et il faut désinstaller l'app.
+3. Compiler :
+
+```sh
+npm run android:sync
+cd android
+./gradlew assembleRelease
+```
+
+4. Renommer `android/app/build/outputs/apk/release/app-release.apk` en `EasyFit.apk` et le joindre à une nouvelle version (Release) GitHub. Le bouton de téléchargement du site pointe vers la dernière.

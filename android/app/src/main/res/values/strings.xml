@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">EasyFit</string>
+    <string name="title_activity_main">EasyFit</string>
+    <string name="package_name">fr.ludopersodev.easyfit</string>
+    <string name="custom_url_scheme">fr.ludopersodev.easyfit</string>
+    <string name="channel_session">Séance en cours</string>
+    <string name="channel_alerts">Alertes de repos et d\'effort</string>
+    <string name="session_running">Séance en cours</string>
+    <string name="stop_alarm">Arrêter</string>
+</resources>

@@ -2,14 +2,16 @@
 // (fractionné) pour que l'étape suivante démarre sans rechercher le signal.
 import { ref } from 'vue'
 import { createTrack, MAX_ACCURACY_M } from './gps'
+import { isNativeApp, onNative, startNativeGps, stopNativeGps } from './nativeSession'
 
 const FRESH_POSITION_MS = 5000
 
 export function useGpsTracking() {
-  // off | searching | weak | ok | denied | unsupported
+  // off | searching | weak | ok | denied | disabled | unsupported
   const gpsStatus = ref('off')
 
-  let watchId = null
+  // Arrête l'écoute en cours, null si le GPS est coupé
+  let stopWatch = null
   let track = null
   let onUpdate = null
   let lastPosition = null
@@ -20,7 +22,7 @@ export function useGpsTracking() {
     if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return
     try {
       const lock = await navigator.wakeLock.request('screen')
-      if (watchId === null) lock.release()
+      if (stopWatch === null) lock.release()
       else wakeLock = lock
     } catch (e) {
       // Refusé par le système (batterie faible, par exemple) : le suivi continue.
@@ -49,27 +51,60 @@ export function useGpsTracking() {
     }
   }
 
+  const watchInBrowser = () => {
+    const watchId = navigator.geolocation.watchPosition(handlePosition, handleError, {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 20000,
+    })
+    document.addEventListener('visibilitychange', keepScreenOn)
+    keepScreenOn()
+    return () => {
+      navigator.geolocation.clearWatch(watchId)
+      document.removeEventListener('visibilitychange', keepScreenOn)
+      wakeLock?.release()
+      wakeLock = null
+    }
+  }
+
+  // Dans l'app Android, le suivi continue écran éteint : rien à garder allumé.
+  const watchInApp = () => {
+    const stopListening = [
+      onNative('position', ({ timestamp, ...coords }) => handlePosition({ coords, timestamp })),
+      onNative('gpsEnabled', ({ enabled }) => { gpsStatus.value = enabled ? 'searching' : 'disabled' }),
+    ]
+    const stop = () => {
+      stopListening.forEach((stopOne) => stopOne())
+      stopNativeGps()
+    }
+    startNativeGps()
+      .catch(() => false)
+      .then((granted) => {
+        if (granted || stopWatch !== stop) return
+        stopGps()
+        gpsStatus.value = 'denied'
+      })
+    return stop
+  }
+
+  /** Ouvre le GPS sans tracer, pour qu'il soit prêt au premier tracé. */
+  const openGps = () => {
+    if (stopWatch !== null) return true
+    if (!isNativeApp && !('geolocation' in navigator)) {
+      gpsStatus.value = 'unsupported'
+      return false
+    }
+    gpsStatus.value = 'searching'
+    stopWatch = isNativeApp ? watchInApp() : watchInBrowser()
+    return true
+  }
+
   /** Démarre un nouveau tracé ; `callback(track)` est appelé à chaque position. */
   const startTrack = (activity, callback) => {
-    if (!('geolocation' in navigator)) {
-      gpsStatus.value = 'unsupported'
-      return
-    }
+    if (!openGps()) return
     track = createTrack(activity)
     onUpdate = callback
-
-    if (watchId === null) {
-      gpsStatus.value = 'searching'
-      watchId = navigator.geolocation.watchPosition(handlePosition, handleError, {
-        enableHighAccuracy: true,
-        maximumAge: 0,
-        timeout: 20000,
-      })
-      document.addEventListener('visibilitychange', keepScreenOn)
-      keepScreenOn()
-    } else if (lastPosition && Date.now() - lastPosition.timestamp < FRESH_POSITION_MS) {
-      feed(lastPosition)
-    }
+    if (lastPosition && Date.now() - lastPosition.timestamp < FRESH_POSITION_MS) feed(lastPosition)
   }
 
   /** Termine le tracé en cours sans couper le GPS. */
@@ -80,14 +115,11 @@ export function useGpsTracking() {
 
   const stopGps = () => {
     endTrack()
-    if (watchId !== null) navigator.geolocation.clearWatch(watchId)
-    watchId = null
+    stopWatch?.()
+    stopWatch = null
     lastPosition = null
     gpsStatus.value = 'off'
-    document.removeEventListener('visibilitychange', keepScreenOn)
-    wakeLock?.release()
-    wakeLock = null
   }
 
-  return { gpsStatus, startTrack, endTrack, stopGps }
+  return { gpsStatus, openGps, startTrack, endTrack, stopGps }
 }
