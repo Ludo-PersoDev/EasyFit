@@ -194,7 +194,9 @@ const fetchWorkouts = async () => {
 
   const [programsResult, workoutsResult] = await Promise.all([
     supabase.from('programs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
-    supabase.from('workouts').select('*').eq('user_id', user.id).order('created_at', { ascending: false })
+    supabase.from('workouts')
+      .select('*, workout_exercises ( exercise_name, sets, reps, is_cardio, duration_minutes, distance_km )')
+      .eq('user_id', user.id).order('created_at', { ascending: false })
   ])
 
   const error = programsResult.error || workoutsResult.error

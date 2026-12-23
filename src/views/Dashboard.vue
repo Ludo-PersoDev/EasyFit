@@ -55,6 +55,7 @@
                   <AppIcon name="trash" />
                 </button>
               </div>
+              <ExerciseSummary v-if="workout.status !== 'completed'" :exercises="workout.exercises" class="mt-3 pr-2" />
               <button
                 @click="openExecutionModal(workout.id)"
                 class="w-full mt-3"
@@ -297,6 +298,7 @@
 import { ref, shallowRef, markRaw, computed, onMounted, onUnmounted } from 'vue'
 import AlarmBanner from '../components/AlarmBanner.vue'
 import AppIcon from '../components/AppIcon.vue'
+import ExerciseSummary from '../components/ExerciseSummary.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { suggestProgression } from '../lib/coach/progression'
@@ -727,24 +729,24 @@ const fetchDashboardData = async () => {
   // workout_id est vide quand le modèle a été supprimé après la séance
   const workoutIds = [...new Set(schedData.map(s => s.workout_id).filter(Boolean))]
   
-  let gpsMap = {}
+  const exercisesByWorkout = {}
   if (workoutIds.length > 0) {
     const { data: exData } = await supabase
       .from('workout_exercises')
-      .select('workout_id, exercise_name, is_cardio, duration_minutes, enable_gps')
+      .select('workout_id, exercise_name, sets, reps, is_cardio, duration_minutes, distance_km, enable_gps')
       .in('workout_id', workoutIds)
 
     if (exData) {
       exData.forEach(ex => {
-        if (shouldTrackGps(ex)) gpsMap[ex.workout_id] = true
+        (exercisesByWorkout[ex.workout_id] ||= []).push(ex)
       })
     }
   }
 
-  scheduledWorkouts.value = schedData.map(s => ({
-    ...s,
-    hasGps: !!gpsMap[s.workout_id]
-  }))
+  scheduledWorkouts.value = schedData.map(s => {
+    const exercises = exercisesByWorkout[s.workout_id] || []
+    return { ...s, exercises, hasGps: exercises.some(shouldTrackGps) }
+  })
 }
 
 const changeWeek = (direction) => {

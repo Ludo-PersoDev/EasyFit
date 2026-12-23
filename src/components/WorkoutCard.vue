@@ -9,6 +9,8 @@
       <h4 class="flex-1 min-w-0 text-lg font-semibold leading-tight break-words">{{ workout.title }}</h4>
     </div>
 
+    <ExerciseSummary :exercises="workout.workout_exercises" />
+
     <div class="flex items-center gap-2 mt-auto">
       <button @click="$emit('schedule', workout.id)" class="flex-1" :class="inProgram ? 'btn bg-white hover:bg-brand-soft text-brand' : 'btn-primary'">
         <AppIcon name="calendar" class="!w-5 !h-5" />
@@ -27,6 +29,7 @@
 <script setup>
 import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
+import ExerciseSummary from './ExerciseSummary.vue'
 
 const props = defineProps({
   workout: { type: Object, required: true },
