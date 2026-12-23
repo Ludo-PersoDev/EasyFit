@@ -340,6 +340,9 @@ import { supabase } from '../lib/supabase'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
+// Distingue, dans la liste, une séance supprimée (titre) d'un modèle existant (id)
+const DELETED_PREFIX = 'deleted:'
+
 const filterMode = ref('exercise')
 const targetList = ref([])
 const selectedTarget = ref('')
@@ -475,6 +478,7 @@ const fetchTargetList = async () => {
       .from('scheduled_workouts')
       .select(`
         workout_id,
+        workout_title,
         workouts (
           id,
           title
@@ -488,6 +492,9 @@ const fetchTargetList = async () => {
       data.forEach(item => {
         if (item.workouts) {
           map.set(item.workouts.id, item.workouts.title)
+        } else if (item.workout_title) {
+          // Modèle supprimé : ses séances réalisées sont regroupées par titre
+          map.set(DELETED_PREFIX + item.workout_title, `${item.workout_title} (supprimée)`)
         }
       })
       const uniqueWorkouts = Array.from(map, ([id, name]) => ({ id, name }))
@@ -521,10 +528,11 @@ const fetchHistory = async () => {
   if (filterMode.value === 'exercise') {
     query = query.eq('exercise_name', selectedTarget.value)
   } else {
-    const { data: scheds } = await supabase
-      .from('scheduled_workouts')
-      .select('id')
-      .eq('workout_id', selectedTarget.value)
+    const target = selectedTarget.value
+    const schedsQuery = supabase.from('scheduled_workouts').select('id').eq('user_id', user.id)
+    const { data: scheds } = await (target.startsWith(DELETED_PREFIX)
+      ? schedsQuery.is('workout_id', null).eq('workout_title', target.slice(DELETED_PREFIX.length))
+      : schedsQuery.eq('workout_id', target))
 
     const schedIds = scheds ? scheds.map(s => s.id) : []
     if (schedIds.length === 0) {

@@ -97,7 +97,7 @@
               :class="workout.status === 'completed' ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900' : 'bg-indigo-50/60 border-indigo-200 text-indigo-900'"
             >
               <div class="flex items-center gap-2">
-                <span class="font-bold text-sm">{{ workout.workouts?.title || 'Séance d\'entraînement' }}</span>
+                <span class="font-bold text-sm">{{ workout.workouts?.title || workout.workout_title || 'Séance d\'entraînement' }}</span>
                 <span v-if="workout.hasGps" class="text-[10px] font-extrabold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md flex items-center gap-1 border border-slate-200" title="Suivi GPS actif ou configuré pour cette séance">
                   🛰️ GPS
                 </span>
@@ -131,11 +131,22 @@
     <div v-if="isDeleteModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
       <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-4">
         <h3 class="font-bold text-base text-gray-800">Supprimer la séance</h3>
-        <p class="text-xs text-gray-500">
+        <p v-if="workoutToDelete?.status === 'completed'" class="text-xs text-gray-500">
+          Cette séance est déjà réalisée. La supprimer efface définitivement les performances enregistrées ce jour-là.
+        </p>
+        <p v-else class="text-xs text-gray-500">
           Souhaitez-vous supprimer uniquement cette séance ou également toutes les occurrences futures de ce programme ?
         </p>
 
-        <div class="space-y-2 pt-2">
+        <div v-if="workoutToDelete?.status === 'completed'" class="space-y-2 pt-2">
+          <button @click="deleteWorkout(false)" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
+            Effacer la séance et ses performances
+          </button>
+          <button @click="isDeleteModalOpen = false" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
+            Annuler
+          </button>
+        </div>
+        <div v-else class="space-y-2 pt-2">
           <button @click="deleteWorkout(false)" class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition cursor-pointer">
             Uniquement cette occurrence
           </button>
@@ -754,12 +765,13 @@ const fetchDashboardData = async () => {
 
   const { data: schedData, error } = await supabase
     .from('scheduled_workouts')
-    .select(`id, workout_id, scheduled_date, status, workouts ( title )`)
+    .select(`id, workout_id, workout_title, scheduled_date, status, workouts ( title )`)
     .eq('user_id', user.id)
 
   if (error || !schedData) return
 
-  const workoutIds = [...new Set(schedData.map(s => s.workout_id))]
+  // workout_id est vide quand le modèle a été supprimé après la séance
+  const workoutIds = [...new Set(schedData.map(s => s.workout_id).filter(Boolean))]
   
   let cardioMap = {}
   if (workoutIds.length > 0) {
@@ -1203,6 +1215,8 @@ const deleteWorkout = async (deleteAllFuture) => {
     query = query
       .eq('workout_id', workoutToDelete.value.workout_id)
       .gte('scheduled_date', workoutToDelete.value.scheduled_date)
+      // Les séances réalisées portent les progrès : on n'y touche pas
+      .or('status.is.null,status.neq.completed')
   } else {
     query = query.eq('id', workoutToDelete.value.id)
   }

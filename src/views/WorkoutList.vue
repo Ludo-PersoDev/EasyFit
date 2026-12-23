@@ -102,7 +102,7 @@
         <h3 class="font-bold text-base text-gray-800">Supprimer le programme</h3>
         <p class="text-xs text-gray-500">
           Que faire des séances de <span class="font-bold text-gray-700">"{{ programToDelete.title }}"</span> ?
-          Les supprimer efface aussi leur planning et leur historique, de façon irréversible.
+          Les supprimer retire aussi leurs dates à venir du planning. Tes progrès déjà enregistrés sont conservés.
         </p>
 
         <div class="space-y-2 pt-2">
@@ -136,7 +136,7 @@
       <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
         <h3 class="font-bold text-base text-gray-800">Supprimer le modèle</h3>
         <p class="text-xs text-gray-500">
-          Voulez-vous vraiment supprimer le modèle de séance <span class="font-bold text-gray-700">"{{ workoutToDelete?.title }}"</span> ? Cette action est irréversible.
+          Voulez-vous vraiment supprimer le modèle de séance <span class="font-bold text-gray-700">"{{ workoutToDelete?.title }}"</span> ? Ses dates à venir seront retirées du planning. Tes progrès déjà enregistrés sont conservés.
         </p>
 
         <div class="space-y-2 pt-2">
