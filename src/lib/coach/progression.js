@@ -8,6 +8,10 @@
 //   du bas de la fourchette ;
 // - après deux séances de suite en recul (ou sous le bas de la fourchette),
 //   on recommande une décharge de 10 % ;
+// - trois séances sans gagner de répétition signalent une stagnation : on augmente un
+//   peu la charge s'il y a de la marge, sinon on la stabilise ;
+// - juste après une augmentation, on stabilise avant de monter encore ;
+// - sur une zone fragile, on ne pousse jamais ;
 // - à la charge max disponible (sport à la maison), on progresse en répétitions,
 //   puis en ralentissant le mouvement.
 
@@ -42,7 +46,7 @@ export function repRange(targetReps) {
 const MAX_USEFUL_REPS = 20
 
 const roundToHalf = (x) => Math.round(x * 2) / 2
-const formatKg = (x) => `${Number.isInteger(x) ? x : x.toFixed(1).replace('.', ',')} kg`
+export const formatKg = (x) => `${Number.isInteger(x) ? x : x.toFixed(1).replace('.', ',')} kg`
 
 // Regroupe les logs (une ligne par série) en séances, de la plus ancienne à la plus récente.
 // Une séance = un jour : selon l'écran, les séries sont enregistrées en un ou plusieurs appels.
@@ -64,12 +68,49 @@ export function groupSessions(logs) {
     .filter((s) => s.sets.length > 0)
 }
 
-const topWeight = (session) => Math.max(...session.sets.map((s) => s.weight))
+export const topWeight = (session) => Math.max(...session.sets.map((s) => s.weight))
 const repsAtTop = (session) => {
   const w = topWeight(session)
   return session.sets.filter((s) => s.weight === w).map((s) => s.reps)
 }
-const totalReps = (session) => repsAtTop(session).reduce((a, b) => a + b, 0)
+
+// Écart de répétitions entre deux séances, sur les séries présentes dans les deux : une
+// série non faite n'est pas un recul.
+function repsGained(current, previous) {
+  const a = repsAtTop(current)
+  const b = repsAtTop(previous)
+  const count = Math.min(a.length, b.length)
+  const sum = (reps) => reps.slice(0, count).reduce((x, y) => x + y, 0)
+  return sum(a) - sum(b)
+}
+
+/** Évolution entre deux séances du même exercice, en quelques mots. */
+export function compareSessions(current, previous) {
+  const kg = topWeight(current) - topWeight(previous)
+  const reps = repsGained(current, previous)
+  const signedReps = `${reps > 0 ? '+' : '-'}${Math.abs(reps)} rep${Math.abs(reps) > 1 ? 's' : ''}`
+  if (kg !== 0) return `${kg > 0 ? '+' : '-'}${formatKg(Math.abs(kg))}`
+  return reps === 0 ? 'stable' : `${signedReps} à la même charge`
+}
+
+export const PLATEAU_SESSIONS = 3
+
+// Stagnation : même charge sur les dernières séances, sans gagner de répétition.
+function isPlateau(sessions) {
+  if (sessions.length < PLATEAU_SESSIONS) return false
+  const [first, ...rest] = sessions.slice(-PLATEAU_SESSIONS)
+  return rest.every((s) => topWeight(s) === topWeight(first) && repsGained(s, first) <= 0)
+}
+
+// Au-delà, la marche est trop haute pour un exercice qui stagne.
+const MAX_PLATEAU_JUMP = 0.1
+
+// Conseils que le coach donne de lui-même, sans attendre une question.
+const SPONTANEOUS = ['increase', 'harder', 'plateau_up', 'plateau_hold', 'stabilize', 'deload']
+export const isSpontaneous = (suggestion) => SPONTANEOUS.includes(suggestion?.kind)
+
+// Conseils qui demandent un effort de plus.
+const PUSHES = ['increase', 'harder', 'plateau_up', 'plateau_hold', 'stabilize', 'reps', 'max_load', 'tempo', 'capped']
 
 // Une séance « en recul » : à charge égale ou supérieure, moins de répétitions
 // que la précédente, ou une série sous le bas de la fourchette.
@@ -77,7 +118,7 @@ function isRegression(current, previous, low) {
   const below = repsAtTop(current).some((r) => r < low)
   if (!previous) return below
   const sameOrHeavier = topWeight(current) >= topWeight(previous)
-  return below || (sameOrHeavier && totalReps(current) < totalReps(previous))
+  return below || (sameOrHeavier && repsGained(current, previous) < 0)
 }
 
 /**
@@ -88,9 +129,28 @@ function isRegression(current, previous, low) {
  * @param {number} [params.targetReps] répétitions programmées dans la séance
  * @param {number} [params.currentWeight] charge actuellement saisie / programmée
  * @param {number|null} [params.maxWeight] charge max disponible, null si non limitée
- * @returns {{weight:number, reps:number, text:string, kind:string} | null}
+ * @param {string|null} [params.caution] raison de ne pas pousser (zone fragile), voir injuryAdvice.js
+ * @returns {{weight:number, reps:number, text:string, kind:string}}
  */
-export function suggestProgression({ exerciseName, history, targetReps, currentWeight, maxWeight = null }) {
+export function suggestProgression({ caution = null, ...params }) {
+  const suggestion = progression(params)
+  if (!caution) return suggestion
+  if (!PUSHES.includes(suggestion.kind)) {
+    return suggestion.kind === 'deload'
+      ? suggestion
+      : { ...suggestion, text: `${suggestion.text} Commence nettement plus léger : ${caution}.` }
+  }
+  const last = groupSessions(params.history).at(-1)
+  const weight = suggestion.kind === 'capped' ? suggestion.weight : topWeight(last)
+  return {
+    kind: 'protect',
+    weight,
+    reps: Math.min(...repsAtTop(last)),
+    text: `${weight > 0 ? `Garde ${formatKg(weight)} au maximum` : 'Garde ce niveau'}, sans chercher plus de répétitions : ${caution}. Reprends la progression quand le mouvement ne fait mal ni pendant, ni après la séance.`,
+  }
+}
+
+function progression({ exerciseName, history, targetReps, currentWeight, maxWeight = null }) {
   const max = Number(maxWeight) > 0 ? Number(maxWeight) : Infinity
   const { low, high } = repRange(targetReps)
   const sessions = groupSessions(history)
@@ -120,6 +180,8 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
   const reps = repsAtTop(last)
   const minReps = Math.min(...reps)
   const bodyweight = weight === 0
+  // Une seule série faite, contre plusieurs la fois d'avant : trop peu pour conseiller d'augmenter.
+  const partial = Boolean(prev) && reps.length === 1 && repsAtTop(prev).length > 1
 
   // 1. Décharge après deux séances de suite en recul.
   if (!bodyweight && prev && isRegression(last, prev, low) && isRegression(prev, prevPrev, low)) {
@@ -143,7 +205,7 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
   }
 
   // 3. Toutes les séries au haut de la fourchette : on monte.
-  if (reps.every((r) => r >= high)) {
+  if (!partial && reps.every((r) => r >= high)) {
     if (bodyweight) {
       return {
         kind: 'harder',
@@ -169,17 +231,65 @@ export function suggestProgression({ exerciseName, history, targetReps, currentW
       }
     }
     const next = Math.min(max, weight + weightIncrement(exerciseName))
+    const again = prev && topWeight(prev) === weight && repsAtTop(prev).every((r) => r >= high)
     return {
       kind: 'increase',
       weight: next,
       reps: low,
-      text: `Objectif atteint à ${formatKg(weight)} : passe à ${formatKg(next)} × ${low} reps.`,
+      text: again
+        ? `Objectif déjà atteint deux séances de suite à ${formatKg(weight)} : la charge est devenue trop légère. Passe à ${formatKg(next)} × ${low} reps.`
+        : `Objectif atteint à ${formatKg(weight)} : passe à ${formatKg(next)} × ${low} reps.`,
     }
   }
 
-  // 4. Sinon : même charge, une répétition de plus sur la série la plus faible.
+  // 4. Stagnation : on monte un peu s'il reste de la marge, sinon on stabilise.
+  if (!partial && isPlateau(sessions)) {
+    const count = PLATEAU_SESSIONS
+    if (bodyweight) {
+      return {
+        kind: 'plateau_hold',
+        weight: 0,
+        reps: minReps,
+        text: `Tu stagnes depuis ${count} séances : garde ${minReps} reps, mais descends sur 3 secondes ou ajoute une série.`,
+      }
+    }
+    const next = weight + weightIncrement(exerciseName)
+    const average = reps.reduce((a, b) => a + b, 0) / reps.length
+    const hasMargin = minReps > low && average >= (low + high) / 2
+    if (hasMargin && next <= max && next <= weight * (1 + MAX_PLATEAU_JUMP)) {
+      return {
+        kind: 'plateau_up',
+        weight: next,
+        reps: low,
+        text: `Tu stagnes à ${formatKg(weight)} depuis ${count} séances, avec de la marge : relance-toi à ${formatKg(next)} × ${low} reps.`,
+      }
+    }
+    const goal = Math.min(high, Math.max(low, minReps + 1))
+    return {
+      kind: 'plateau_hold',
+      weight,
+      reps: goal,
+      text: `Tu stagnes à ${formatKg(weight)} depuis ${count} séances : n'augmente pas, stabilise. Repose-toi 30 secondes de plus entre les séries et vise ${goal} reps partout.`,
+    }
+  }
+
+  // 5. La charge vient de monter : on la stabilise avant d'aller plus haut.
+  if (prev && weight > topWeight(prev) && topWeight(prev) > 0) {
+    const goal = Math.min(high, Math.max(low, minReps + 1))
+    return {
+      kind: 'stabilize',
+      weight,
+      reps: goal,
+      text:
+        minReps < low
+          ? `Tu viens de passer de ${formatKg(topWeight(prev))} à ${formatKg(weight)} et c'est encore lourd : n'augmente pas, vise ${goal} reps. Si tu restes en dessous, reviens à ${formatKg(topWeight(prev))}.`
+          : `Tu viens de passer de ${formatKg(topWeight(prev))} à ${formatKg(weight)} : stabilise cette charge, vise ${goal} reps partout avant d'augmenter encore.`,
+    }
+  }
+
+  // 6. Sinon : même charge, une répétition de plus sur la série la plus faible.
   const nextReps = Math.min(high, Math.max(low, minReps + 1))
-  const trend = prev && totalReps(last) > totalReps(prev) && topWeight(last) >= topWeight(prev)
+  const trend = prev && repsGained(last, prev) > 0 && topWeight(last) >= topWeight(prev)
     ? 'Belle progression. '
     : ''
   return {

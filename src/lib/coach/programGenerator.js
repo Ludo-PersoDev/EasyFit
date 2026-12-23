@@ -50,7 +50,7 @@ const INJURY_EXCLUSIONS = {
   ANKLE_FOOT: { patterns: [], keywords: [...JUMP_KEYWORDS, 'course', 'running', 'run ', 'sprint'] },
 }
 
-function injuryRules(injuries) {
+export function injuryRules(injuries) {
   const patterns = new Set()
   const keywords = new Set()
   const zones = new Set()
@@ -140,7 +140,7 @@ export function classifyExercise(exercise) {
 // Paramètres d'entraînement par orientation
 // ---------------------------------------------------------------------------
 
-const SCHEMES = {
+export const SCHEMES = {
   HYPERTROPHY: {
     label: 'Hypertrophie',
     compound: { sets: 4, reps: 8, rest: 90 },
@@ -273,7 +273,7 @@ const cardioLine = (name, minutes, rest = 0) => ({
 })
 
 // Sélectionne les exercices du catalogue compatibles, indexés par schéma.
-function buildPool(exercises, profile) {
+export function buildPool(exercises, profile) {
   const available = availableEquipment(profile)
   const injuries = injuryRules(profile?.injuries_list)
   const pool = {}

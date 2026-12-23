@@ -28,6 +28,8 @@
           </div>
         </section>
 
+        <CoachBubble v-if="weekOffset === 0 && coach.tip.value" />
+
         <!-- Séances manquées, une carte par programme -->
         <template v-if="weekOffset === 0">
           <MissedSessions v-for="group in missedGroups" :key="group.key" :title="group.title" :sessions="group.sessions" @saved="fetchDashboardData" />
@@ -180,12 +182,24 @@
           </div>
         </header>
 
+        <!-- Le coach, sous les minuteurs pour ne jamais les masquer -->
+        <button
+          v-if="!loadingModal && coachTip"
+          @click="isCoachInSession = !isCoachInSession"
+          :aria-expanded="isCoachInSession"
+          class="shrink-0 flex items-center gap-3 mx-4 mt-3 p-2 pr-4 rounded-3xl bg-white text-left"
+        >
+          <CoachFace :mood="coachTip.mood" class="w-12 h-12" />
+          <span class="flex-1 min-w-0 leading-snug">{{ isCoachInSession ? 'Revenir à la séance' : keepTogether(coachTip.text) }}</span>
+          <AppIcon name="chevron" class="text-brand transition-transform" :class="{ 'rotate-180': isCoachInSession }" />
+        </button>
+
         <div v-if="loadingModal" class="flex-1 text-center py-16 text-ink-soft">
           Chargement des exercices...
         </div>
 
         <!-- Exercices -->
-        <div v-else class="overflow-y-auto flex-1 px-4 py-5 space-y-8">
+        <div v-else v-show="!isCoachInSession" class="overflow-y-auto flex-1 px-4 py-5 space-y-8">
           <section
             v-for="(block, bIndex) in executionBlocks"
             :key="bIndex"
@@ -306,9 +320,26 @@
           </section>
         </div>
 
+        <div v-if="isCoachInSession" class="overflow-y-auto flex-1 mx-4 mt-3 p-3 rounded-3xl bg-white">
+          <CoachChat @leave="closeExecutionModal" />
+        </div>
+
         <footer class="shrink-0 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <button @click="finishWorkout" class="btn-primary w-full min-h-[56px] text-lg">Enregistrer et terminer</button>
+          <button @click="requestFinish" class="btn-primary w-full min-h-[56px] text-lg">Enregistrer et terminer</button>
         </footer>
+
+        <!-- Séries non cochées -->
+        <div v-if="isUncheckedOpen" class="absolute inset-0 z-10 flex items-end bg-ink/60" @click.self="isUncheckedOpen = false">
+          <div role="alertdialog" aria-labelledby="unchecked-title" class="w-full p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] rounded-t-[32px] bg-white space-y-4">
+            <h3 id="unchecked-title" class="text-2xl font-semibold">{{ sessionProgress.total - sessionProgress.done }} non coché{{ sessionProgress.total - sessionProgress.done > 1 ? 's' : '' }} sur {{ sessionProgress.total }}</h3>
+            <p class="text-ink-soft">Seules les séries réellement faites servent à suivre tes progrès.</p>
+            <div class="space-y-2">
+              <button @click="finishWorkout(false)" class="btn-primary w-full">Garder seulement ce qui est coché</button>
+              <button @click="finishWorkout(true)" class="btn-soft w-full">J'ai tout fait, tout enregistrer</button>
+              <button @click="isUncheckedOpen = false" class="w-full min-h-[44px] font-semibold text-brand hover:underline">Revenir à la séance</button>
+            </div>
+          </div>
+        </div>
 
         <AlarmBanner v-if="isAlarmRinging" :message="alarmMessage" hint="Prépare la suite" class="absolute inset-x-0 bottom-0 z-10" @stop="stopAlarm" />
       </div>
@@ -321,6 +352,9 @@
 import { ref, shallowRef, markRaw, computed, onMounted, onUnmounted } from 'vue'
 import AlarmBanner from '../components/AlarmBanner.vue'
 import AppIcon from '../components/AppIcon.vue'
+import CoachBubble from '../components/CoachBubble.vue'
+import CoachChat from '../components/CoachChat.vue'
+import CoachFace from '../components/CoachFace.vue'
 import ExerciseSummary from '../components/ExerciseSummary.vue'
 import MissedSessions from '../components/MissedSessions.vue'
 import MoveSession from '../components/MoveSession.vue'
@@ -328,7 +362,9 @@ import InstallCard from '../components/InstallCard.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { syncAppReminders } from '../lib/appReminders'
-import { suggestProgression } from '../lib/coach/progression'
+import { liveTip } from '../lib/coach/liveTips'
+import { isSpontaneous, suggestProgression } from '../lib/coach/progression'
+import { cardioGoal } from '../lib/coach/questions'
 import { fetchLoads } from '../lib/coach/loads'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
 import { intervalSteps } from '../lib/intervals'
@@ -337,6 +373,8 @@ import { programIdOf } from '../lib/programs'
 import { localToday } from '../lib/schedule'
 import { isNativeApp } from '../lib/nativeSession'
 import { useAlerts } from '../lib/useAlerts'
+import { keepTogether } from '../lib/typography'
+import { useCoach } from '../lib/useCoach'
 import { useGpsTracking } from '../lib/useGpsTracking'
 
 const scheduledWorkouts = ref([])
@@ -845,6 +883,22 @@ const sessionProgress = computed(() => {
   return { done: units.filter(Boolean).length, total: units.length }
 })
 
+// --- Le coach pendant la séance ---
+const coach = useCoach()
+const isCoachInSession = ref(false)
+const lastSet = shallowRef(null) // dernière série cochée
+
+const coachTip = computed(() => {
+  const effort = effortExercise.value
+  return liveTip({
+    blocks: executionBlocks.value,
+    effort,
+    resting: isTimerActive.value,
+    lastSet: lastSet.value,
+    goal: effort && coach.context.value ? cardioGoal(coach.context.value, effort.exercise_name) : null
+  })
+})
+
 // Suggestion de charge calculée par le moteur de règles (double progression), sans IA
 const fetchSingleAiSuggestion = async (item) => {
   item.isLoadingAi = true
@@ -873,7 +927,8 @@ const fetchSingleAiSuggestion = async (item) => {
       history: historyData || [],
       targetReps: item.targetReps,
       currentWeight: item.setsList[0]?.weight,
-      maxWeight: item.maxWeight
+      maxWeight: item.maxWeight,
+      caution: item.caution
     })
     item.showAiSuggestion = true
   } catch (err) {
@@ -889,6 +944,9 @@ const openExecutionModal = async (scheduledId) => {
   loadingModal.value = true
   executionBlocks.value = []
   activeWorkoutIdCache.value = null
+  isCoachInSession.value = false
+  isUncheckedOpen.value = false
+  lastSet.value = null
 
   try {
     const { data: { user } } = await supabase.auth.getUser()
@@ -1005,6 +1063,7 @@ const openExecutionModal = async (scheduledId) => {
           const parsedExercises = exercisesData.map((ex) => {
             // Charge max disponible à la maison : plafonne la suggestion et les séries préremplies
             const maxWeight = loads[ex.exercise_name]?.max ?? null
+            const caution = loads[ex.exercise_name]?.caution ?? null
             const capWeight = (kg) => {
               if (!(kg > 0)) return null
               return maxWeight === null ? Number(kg) : Math.min(Number(kg), maxWeight)
@@ -1028,7 +1087,8 @@ const openExecutionModal = async (scheduledId) => {
                   history: historyByEx[matchedLastLogKey] || lastSets,
                   targetReps: ex.reps,
                   currentWeight: ex.weight,
-                  maxWeight
+                  maxWeight,
+                  caution
                 })
 
                 lastSets.forEach(s => {
@@ -1038,6 +1098,8 @@ const openExecutionModal = async (scheduledId) => {
                     completed: false
                   })
                 })
+                // La dernière fois, des séries ont pu être laissées de côté : on garde le nombre prévu
+                while (setsArray.length < Number(ex.sets)) setsArray.push({ ...setsArray[setsArray.length - 1] })
               } else {
                 if (ex.weight > 0) {
                   aiRecommendation = {
@@ -1072,6 +1134,7 @@ const openExecutionModal = async (scheduledId) => {
               exercise_name: ex.exercise_name,
               targetReps: ex.reps || 10,
               maxWeight,
+              caution,
               startingNote,
               // 0 signifie « pas de repos » (étapes de cardio, étirements)
               defaultRest: ex.rest_seconds == null ? (isCardio ? 0 : 90) : Number(ex.rest_seconds),
@@ -1089,7 +1152,8 @@ const openExecutionModal = async (scheduledId) => {
               is_superset: Boolean(ex.is_superset),
               setsList: setsArray,
               aiRecommendation: aiRecommendation,
-              showAiSuggestion: false,
+              // Stagnation, recul ou objectif atteint : le coach le dit sans attendre qu'on lui demande
+              showAiSuggestion: isSpontaneous(aiRecommendation),
               isLoadingAi: false,
               completed: false
             }
@@ -1147,6 +1211,7 @@ const dismissAiSuggestion = (item) => {
 const completeSet = (block, exercise, set) => {
   set.completed = !set.completed
   if (set.completed) {
+    lastSet.value = { exercise, set }
     const exerciseIndex = block.exercises.indexOf(exercise)
     const isLastExerciseInBlock = exerciseIndex === block.exercises.length - 1
     if (isLastExerciseInBlock && !chain.value) {
@@ -1165,7 +1230,19 @@ const addSet = (exercise) => {
   })
 }
 
-const finishWorkout = async () => {
+const isUncheckedOpen = ref(false)
+
+// Un effort interrompu avant la fin a quand même été mesuré : il compte comme fait
+const isCardioDone = (item) => item.completed || item.measuredMinutes != null || item.gpsPath?.length > 0
+
+const requestFinish = () => {
+  if (sessionProgress.value.done < sessionProgress.value.total) isUncheckedOpen.value = true
+  else finishWorkout(true)
+}
+
+// `includeUnchecked` : enregistre aussi ce qui n'est pas coché, à la demande de l'utilisateur
+const finishWorkout = async (includeUnchecked) => {
+  isUncheckedOpen.value = false
   stopChain()
   stopGps()
   alerts.close()
@@ -1175,7 +1252,7 @@ const finishWorkout = async () => {
 
   const { data: previousLogs, error: previousError } = await supabase
     .from('workout_set_logs')
-    .select('id')
+    .select('id, created_at')
     .eq('scheduled_workout_id', activeScheduledId.value)
 
   if (previousError) {
@@ -1183,12 +1260,16 @@ const finishWorkout = async () => {
     return
   }
 
+  // Corriger une ancienne séance ne change pas sa date : l'historique resterait faux
+  const madeAt = previousLogs[0] ? { created_at: previousLogs[0].created_at } : {}
   let logsToInsert = []
   executionBlocks.value.forEach(block => {
     block.exercises.forEach(item => {
       if (!item.is_cardio && item.setsList.length > 0) {
         item.setsList.forEach((s, index) => {
+          if (!s.completed && !includeUnchecked) return
           logsToInsert.push({
+            ...madeAt,
             user_id: user.id,
             scheduled_workout_id: activeScheduledId.value,
             exercise_name: item.exercise_name,
@@ -1201,11 +1282,12 @@ const finishWorkout = async () => {
             gps_path: null
           })
         })
-      } else {
+      } else if (item.is_cardio && (includeUnchecked || isCardioDone(item))) {
         const finalDist = Number(item.distance_km) || 0
         const finalDuration = Number(item.duration_minutes) || 0
 
         logsToInsert.push({
+          ...madeAt,
           user_id: user.id,
           scheduled_workout_id: activeScheduledId.value,
           exercise_name: item.exercise_name,
@@ -1224,9 +1306,9 @@ const finishWorkout = async () => {
     })
   })
 
-  const { error: insertError } = await supabase
-    .from('workout_set_logs')
-    .insert(logsToInsert)
+  const { error: insertError } = logsToInsert.length > 0
+    ? await supabase.from('workout_set_logs').insert(logsToInsert)
+    : {}
 
   if (insertError) {
     alert("Erreur lors de l'enregistrement : " + insertError.message)
@@ -1255,6 +1337,9 @@ const finishWorkout = async () => {
     isExecutionModalOpen.value = false
     fetchDashboardData()
     syncAppReminders()
+    // Bilan seulement à la première validation, pas quand on corrige une ancienne séance
+    if (previousLogs.length === 0) coach.showReview(activeScheduledId.value)
+    else coach.refresh()
   }
 }
 
