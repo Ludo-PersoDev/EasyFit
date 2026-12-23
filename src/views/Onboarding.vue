@@ -151,10 +151,33 @@
         </div>
 
         <!-- Étape 3 : Matériel Granulaire -->
-        <div v-if="step === 3" class="space-y-3 animate-fadeIn max-h-[320px] overflow-y-auto pr-1">
-          <p class="text-xs text-gray-500 mb-2">Sélectionne le matériel dont tu disposes pour adapter automatiquement les exercices proposés :</p>
+        <div v-if="step === 3" class="space-y-3 animate-fadeIn max-h-[55vh] overflow-y-auto pr-1">
+          <label class="text-xs font-bold text-gray-600 uppercase tracking-wider block">Où t'entraînes-tu ?</label>
+          <div
+            v-for="loc in TRAINING_LOCATIONS"
+            :key="loc.value"
+            @click="form.trainingLocation = loc.value; errorMsg = ''"
+            :class="form.trainingLocation === loc.value ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-200 shadow-sm' : 'border-gray-200 bg-white hover:border-gray-300'"
+            class="p-3.5 rounded-2xl border-2 cursor-pointer transition flex items-center justify-between group"
+          >
+            <div class="flex items-center gap-3">
+              <span class="text-xl">{{ loc.icon }}</span>
+              <div>
+                <p class="font-bold text-sm text-gray-800 group-hover:text-indigo-600 transition">{{ loc.label }}</p>
+                <p class="text-[11px] text-gray-500">{{ loc.desc }}</p>
+              </div>
+            </div>
+            <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center" :class="form.trainingLocation === loc.value ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-gray-300'">
+              <span v-if="form.trainingLocation === loc.value" class="text-xs">✓</span>
+            </div>
+          </div>
+
+          <p v-if="form.trainingLocation === 'GYM'" class="text-xs text-indigo-600 bg-indigo-50 p-3 rounded-xl border border-indigo-100">
+            En salle, tout le matériel est considéré comme disponible : rien à cocher.
+          </p>
+          <p v-else-if="form.trainingLocation" class="text-xs text-gray-500 pt-2 border-t border-gray-100">Sélectionne le matériel dont tu disposes. Seuls les exercices réalisables avec ce matériel te seront proposés :</p>
           <div 
-            v-for="eq in granularEquipmentOptions" 
+            v-for="eq in visibleEquipment" 
             :key="eq.value"
             @click="toggleEquipment(eq.value)"
             :class="form.equipment.includes(eq.value) ? 'border-indigo-600 bg-indigo-50/50 ring-2 ring-indigo-200 shadow-sm' : 'border-gray-200 bg-white hover:border-gray-300'"
@@ -243,6 +266,8 @@
 
       </div>
 
+      <p v-if="errorMsg" class="p-3 bg-red-50 text-red-600 text-xs rounded-xl">{{ errorMsg }}</p>
+
       <!-- Boutons de navigation -->
       <div class="flex items-center gap-3 pt-2">
         <button 
@@ -269,9 +294,11 @@
 import { ref, reactive, computed } from 'vue'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'vue-router'
+import { TRAINING_LOCATIONS, equipmentOptionsFor } from '../lib/coach/equipment'
 
 const router = useRouter()
 const step = ref(1)
+const errorMsg = ref('')
 
 const form = reactive({
   firstName: '', 
@@ -284,6 +311,7 @@ const form = reactive({
   levelStrength: 'INTERMEDIATE',
   levelCardio: 'INTERMEDIATE',
   levelMobility: 'INTERMEDIATE',
+  trainingLocation: '',
   equipment: [], 
   injuriesList: []
 })
@@ -304,7 +332,7 @@ const handleWeightToggle = () => {
 const stepTitles = [
   { title: "Faisons connaissance !", subtitle: "Renseigne tes informations de base." },
   { title: "Objectifs & Niveaux", subtitle: "Définis tes buts et ton niveau actuel par discipline." },
-  { title: "Ton matériel disponible", subtitle: "Coche les équipements que tu as sous la main." },
+  { title: "Lieu & matériel", subtitle: "Dis-nous où tu t'entraînes et avec quoi." },
   { title: "Santé & Biomécanique", subtitle: "Personnalise tes zones de vigilance et antécédents." }
 ]
 
@@ -327,6 +355,10 @@ const granularEquipmentOptions = [
   { value: 'BENCH', label: 'Banc de musculation inclinable', icon: '🪑' },
   { value: 'MAT', label: 'Tapis de sol & Corde à sauter', icon: '🧶' }
 ]
+
+const visibleEquipment = computed(() =>
+  form.trainingLocation ? equipmentOptionsFor(form.trainingLocation, granularEquipmentOptions) : []
+)
 
 const zoneOptions = [
   { value: 'NECK', label: 'Cervicales / Cou' },
@@ -379,6 +411,11 @@ const removeInjury = (index) => {
 }
 
 const nextStep = async () => {
+  errorMsg.value = ''
+  if (step.value === 3 && !form.trainingLocation) {
+    errorMsg.value = "Choisis d'abord où tu t'entraînes."
+    return
+  }
   if (step.value < 4) {
     step.value++
   } else {
@@ -400,6 +437,7 @@ const nextStep = async () => {
       level_strength: form.levelStrength,
       level_cardio: form.levelCardio,
       level_mobility: form.levelMobility,
+      training_location: form.trainingLocation,
       equipment_access: form.equipment,
       injuries_list: form.injuriesList,
       updated_at: new Date()
@@ -407,6 +445,8 @@ const nextStep = async () => {
 
     if (profileError) {
       console.error("Erreur lors de la mise à jour du profil :", profileError.message)
+      errorMsg.value = "Ton profil n'a pas pu être enregistré. Réessaie dans un instant."
+      return
     }
 
     if (form.enableWeight && form.weight) {

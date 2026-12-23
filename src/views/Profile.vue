@@ -128,10 +128,23 @@
 
         <!-- Matériel Granulaire -->
         <div class="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-200 space-y-4">
-          <h2 class="text-lg font-bold text-gray-800 border-b pb-3">Matériel disponible</h2>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <h2 class="text-lg font-bold text-gray-800 border-b pb-3">Lieu d'entraînement & matériel</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div
+              v-for="loc in TRAINING_LOCATIONS"
+              :key="loc.value"
+              @click="form.trainingLocation = loc.value"
+              :class="form.trainingLocation === loc.value ? 'border-indigo-600 bg-indigo-50/50' : 'border-gray-200 bg-white'"
+              class="p-3 rounded-xl border-2 cursor-pointer transition flex items-center justify-between"
+            >
+              <span class="text-xs font-bold text-gray-800">{{ loc.icon }} {{ loc.label }}</span>
+              <span v-if="form.trainingLocation === loc.value" class="text-xs text-indigo-600 font-bold">✓</span>
+            </div>
+          </div>
+          <p v-if="form.trainingLocation === 'GYM'" class="text-xs text-gray-500">En salle, tout le matériel est considéré comme disponible.</p>
+          <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div 
-              v-for="eq in granularEquipmentOptions" 
+              v-for="eq in visibleEquipment" 
               :key="eq.value"
               @click="toggleEquipment(eq.value)"
               :class="form.equipment.includes(eq.value) ? 'border-indigo-600 bg-indigo-50/50' : 'border-gray-200 bg-white'"
@@ -247,9 +260,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { supabase } from '../lib/supabase'
 import { useRouter } from 'vue-router'
+import { TRAINING_LOCATIONS, equipmentOptionsFor } from '../lib/coach/equipment'
 import { Line } from 'vue-chartjs'
 import {
   Chart as ChartJS,
@@ -280,6 +294,7 @@ const form = reactive({
   levelCardio: 'INTERMEDIATE',
   levelMobility: 'INTERMEDIATE',
   trackWeight: false,
+  trainingLocation: '',
   equipment: [],
   injuriesList: []
 })
@@ -322,6 +337,8 @@ const granularEquipmentOptions = [
   { value: 'BENCH', label: 'Banc de musculation' },
   { value: 'MAT', label: 'Tapis de sol & Corde' }
 ]
+
+const visibleEquipment = computed(() => equipmentOptionsFor(form.trainingLocation, granularEquipmentOptions))
 
 const zoneOptions = [
   { value: 'NECK', label: 'Cervicales / Cou' },
@@ -451,6 +468,7 @@ onMounted(async () => {
         form.levelCardio = data.level_cardio || 'INTERMEDIATE'
         form.levelMobility = data.level_mobility || 'INTERMEDIATE'
         form.trackWeight = data.track_weight || false
+        form.trainingLocation = data.training_location || ''
         form.equipment = data.equipment_access || []
         form.injuriesList = data.injuries_list || []
       }
@@ -480,6 +498,7 @@ const saveProfile = async () => {
         level_cardio: form.levelCardio,
         level_mobility: form.levelMobility,
         track_weight: form.trackWeight,
+        training_location: form.trainingLocation || null,
         equipment_access: form.equipment,
         injuries_list: form.injuriesList,
         updated_at: new Date()

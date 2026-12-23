@@ -2,24 +2,18 @@
 //
 // Chaque séance est décrite par des « créneaux » (poussée horizontale, tirage
 // vertical, squat...). Le moteur remplit chaque créneau avec un exercice du
-// catalogue compatible avec le matériel et les blessures du profil, puis fixe
+// catalogue compatible avec le lieu, le matériel et les blessures du profil, puis fixe
 // séries, répétitions et repos selon l'orientation choisie.
 //
 // Le résultat a le même format que l'ancienne réponse de Gemini :
 // [{ title, exercises: [{ exercise_name, sets, reps, duration_minutes,
 //    distance_km, rest_seconds, is_cardio, is_superset }] }]
 
+import { strip, availableEquipment, isEquipmentOk, usesLoad } from './equipment.js'
+
 // ---------------------------------------------------------------------------
 // Utilitaires
 // ---------------------------------------------------------------------------
-
-const strip = (s) =>
-  (s || '')
-    .toString()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
 
 const hasAny = (text, keywords) => keywords.some((k) => text.includes(k))
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
@@ -32,38 +26,6 @@ function shuffle(list, random) {
   }
   return a
 }
-
-// ---------------------------------------------------------------------------
-// Matériel : codes du profil -> libellés du catalogue (wger.py)
-// ---------------------------------------------------------------------------
-
-const ALWAYS_ALLOWED_EQUIPMENT = ['poids du corps', 'none (bodyweight exercise)', 'none (bodyweight)']
-
-const PROFILE_EQUIPMENT_TO_CATALOG = {
-  DUMBBELLS: ['haltere', 'dumbbell'],
-  BARBELL: ['barre', 'barbell', 'sz-bar'],
-  RESISTANCE_BANDS: ['bande de resistance', 'resistance band'],
-  PULLUP_BAR: ['barre de traction', 'pull-up bar'],
-  DIP_BARS: [],
-  WEIGHTED_VEST: [],
-  KETTLEBELL: ['kettlebell'],
-  BENCH: ['banc', 'banc incline', 'bench', 'incline bench'],
-  MAT: ['tapis de gym', 'gym mat'],
-}
-
-export function allowedEquipment(profileEquipment) {
-  const allowed = new Set(ALWAYS_ALLOWED_EQUIPMENT)
-  for (const code of profileEquipment || []) {
-    for (const label of PROFILE_EQUIPMENT_TO_CATALOG[code] || []) allowed.add(label)
-  }
-  return allowed
-}
-
-const isEquipmentOk = (exercise, allowed) =>
-  (exercise.equipment || []).every((e) => allowed.has(strip(e)))
-
-const usesLoad = (exercise) =>
-  (exercise.equipment || []).some((e) => !ALWAYS_ALLOWED_EQUIPMENT.includes(strip(e)))
 
 // ---------------------------------------------------------------------------
 // Blessures : zone -> mouvements à éviter
@@ -222,6 +184,22 @@ const MIXED_ROTATIONS = {
   HEALTH: ['GENERAL', 'RUNNING_CARDIO', 'MOBILITY'],
 }
 
+// À la maison, la course d'un programme mixte devient un circuit cardio.
+// L'orientation « Course » choisie explicitement reste respectée.
+function mixedRotation(profile) {
+  const kinds = MIXED_ROTATIONS[profile?.goal] || MIXED_ROTATIONS.HEALTH
+  if (profile?.training_location !== 'HOME') return kinds
+  return kinds.map((kind) => (kind === 'RUNNING_CARDIO' ? 'HIIT' : kind))
+}
+
+// Cardio léger d'échauffement réalisable sur le lieu d'entraînement.
+const WARMUP_ACTIVITY = {
+  HOME: 'marche sur place, montées de genoux',
+  OUTDOOR: 'marche rapide, footing',
+  GYM: 'vélo, rameur, tapis',
+}
+const warmupActivity = (profile) => WARMUP_ACTIVITY[profile?.training_location] || 'marche, footing'
+
 // ---------------------------------------------------------------------------
 // Construction des lignes
 // ---------------------------------------------------------------------------
@@ -250,12 +228,12 @@ const cardioLine = (name, minutes, rest = 0) => ({
 
 // Sélectionne les exercices du catalogue compatibles, indexés par schéma.
 function buildPool(exercises, profile) {
-  const allowed = allowedEquipment(profile?.equipment_access)
+  const available = availableEquipment(profile)
   const injuries = injuryRules(profile?.injuries_list)
   const pool = {}
   for (const ex of exercises || []) {
     if (!ex?.name) continue
-    if (!isEquipmentOk(ex, allowed)) continue
+    if (!isEquipmentOk(ex, available)) continue
     const name = strip(ex.name)
     if (injuries.keywords.some((k) => name.includes(k))) continue
     for (const pattern of classifyExercise(ex)) {
@@ -263,7 +241,8 @@ function buildPool(exercises, profile) {
       ;(pool[pattern] ||= []).push(ex)
     }
   }
-  return { pool, injuries, hasLoadEquipment: (profile?.equipment_access || []).length > 0 }
+  const hasLoadEquipment = profile?.training_location === 'GYM' || (profile?.equipment_access || []).length > 0
+  return { pool, injuries, hasLoadEquipment }
 }
 
 // Choisit un exercice pour un créneau, en évitant les doublons dans la séance
@@ -287,7 +266,7 @@ function pick(pattern, ctx, usedInSession) {
 }
 
 function warmup(ctx) {
-  const lines = [cardioLine('Échauffement cardio léger (vélo, corde, footing)', 5)]
+  const lines = [cardioLine(`Échauffement cardio léger (${warmupActivity(ctx.profile)})`, 5)]
   const usedInSession = new Set()
   const mobility = pick('stretch', ctx, usedInSession)
   if (mobility) lines.push(strengthLine(mobility.name, { sets: 1, reps: 10, rest: 0 }))
@@ -333,12 +312,17 @@ const RUNNING_TYPES = ['ENDURANCE', 'INTERVALS', 'TEMPO', 'LONG']
 function runningSession(index, ctx) {
   const level = ctx.profile?.level_cardio || 'INTERMEDIATE'
   const lowImpact = ctx.injuries.zones.has('ANKLE_FOOT') || ctx.injuries.zones.has('KNEE')
-  const activity = lowImpact ? 'Vélo' : 'Course'
+  const inGym = ctx.profile?.training_location === 'GYM'
+  // En salle, « tapis » et « appartement » évitent aussi de lancer le suivi GPS.
+  const run = inGym ? 'Course sur tapis' : 'Course'
+  const bike = inGym ? "Vélo d'appartement" : 'Vélo'
+  const activity = lowImpact ? bike : run
+  const onTreadmill = inGym ? ' sur tapis' : ''
   const warm = 10
   const cool = 5
   const main = Math.max(10, ctx.duration - warm - cool)
   const type = RUNNING_TYPES[index % RUNNING_TYPES.length]
-  const lines = [cardioLine(`Échauffement · ${activity} lente`, warm)]
+  const lines = [cardioLine(`Échauffement · ${activity}, allure lente`, warm)]
   let title
 
   if (type === 'INTERVALS') {
@@ -347,8 +331,8 @@ function runningSession(index, ctx) {
     const maxReps = level === 'BEGINNER' ? 8 : level === 'ADVANCED' ? 12 : 10
     const reps = clamp(Math.floor(main / (work + recover)), 3, maxReps)
     for (let i = 1; i <= reps; i++) {
-      lines.push(cardioLine(`Fractionné ${i}/${reps} · ${activity} rapide`, work))
-      lines.push(cardioLine(`Récupération ${i}/${reps} · trot ou marche`, recover))
+      lines.push(cardioLine(`Fractionné ${i}/${reps} · ${activity}, allure rapide`, work))
+      lines.push(cardioLine(`Récupération ${i}/${reps} · trot ou marche${onTreadmill}`, recover))
     }
     title = `Fractionné court · ${activity}`
   } else if (type === 'TEMPO') {
@@ -356,7 +340,7 @@ function runningSession(index, ctx) {
     const blockMin = Math.max(3, Math.floor((main - (blocks - 1) * 2) / blocks))
     for (let i = 1; i <= blocks; i++) {
       lines.push(cardioLine(`Allure soutenue ${i}/${blocks} · ${activity}`, blockMin))
-      if (i < blocks) lines.push(cardioLine(`Récupération ${i} · ${activity} lente`, 2))
+      if (i < blocks) lines.push(cardioLine(`Récupération ${i} · ${activity}, allure lente`, 2))
     }
     title = `Tempo · ${activity}`
   } else if (type === 'LONG') {
@@ -367,7 +351,7 @@ function runningSession(index, ctx) {
     title = `Endurance · ${activity}`
   }
 
-  lines.push(cardioLine('Retour au calme · marche', cool))
+  lines.push(cardioLine(`Retour au calme · marche${onTreadmill}`, cool))
   lines.push(...cooldown(ctx, 2))
   return { title, exercises: lines }
 }
@@ -397,7 +381,7 @@ function hiitSession(ctx) {
 
 function mobilitySession(ctx) {
   const count = clamp(Math.round(ctx.duration / 4), 4, 15)
-  const lines = [cardioLine('Mise en route · marche ou vélo léger', 5)]
+  const lines = [cardioLine(`Mise en route · ${warmupActivity(ctx.profile)}`, 5)]
   const usedInSession = new Set()
   const slots = ['stretch', 'stretch', 'core', 'stretch']
   for (let i = 0; lines.length - 1 < count && i < count * 3; i++) {
@@ -435,7 +419,7 @@ export function generatePrograms({ profile, exercises, sessionType, sessionsCoun
 
   const kinds =
     sessionType === 'MIXED'
-      ? MIXED_ROTATIONS[profile?.goal] || MIXED_ROTATIONS.HEALTH
+      ? mixedRotation(profile)
       : [sessionType || 'GENERAL']
 
   // Nombre de séances de musculation dans le programme, pour choisir le découpage.
