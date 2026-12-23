@@ -149,6 +149,7 @@
               <option v-for="weeks in WEEKS_OPTIONS" :key="weeks" :value="weeks">{{ weeks }} semaines</option>
             </select>
           </div>
+          <ReminderSettings />
         </template>
       </div>
 
@@ -175,6 +176,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { supabase } from '../lib/supabase'
 import AppIcon from './AppIcon.vue'
 import ChoiceCard from './ChoiceCard.vue'
+import ReminderSettings from './ReminderSettings.vue'
 import { generatePrograms } from '../lib/coach/programGenerator'
 import { TRAINING_LOCATIONS, trainingLocations } from '../lib/coach/equipment'
 import { programTitle, saveProgram } from '../lib/programs'

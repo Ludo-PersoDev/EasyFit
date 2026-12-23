@@ -1,6 +1,7 @@
 // Changements du planning après coup. Toutes les écritures de ces écrans passent par ici.
 import { supabase } from './supabase'
 import { byDate } from './schedule'
+import { syncAppReminders } from './appReminders'
 
 const isPending = (item) => item.status !== 'completed'
 
@@ -41,7 +42,10 @@ export async function planProgram({ userId, plan, time, schedule, append }) {
     })))
     .select('id')
   if (error) throw error
-  if (append) return
+  if (append) {
+    syncAppReminders()
+    return
+  }
 
   try {
     await removePending(schedule)
@@ -60,6 +64,7 @@ export async function moveSessions(userId, items) {
     })),
   )
   if (error) throw error
+  syncAppReminders()
 }
 
 /** Séances que l'on peut retirer : non faites et sans performance enregistrée. */
@@ -69,6 +74,7 @@ export function removable(items) {
 
 export async function removePending(items) {
   await deleteByIds(removable(items).map((item) => item.id))
+  syncAppReminders()
 }
 
 async function deleteByIds(ids) {

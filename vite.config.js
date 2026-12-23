@@ -11,7 +11,10 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['logo.svg', 'apple-touch-icon.png'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,woff2}']
+        globPatterns: ['**/*.{js,css,html,woff2}'],
+        // Chargé par le service worker lui-même, donc hors du cache
+        globIgnores: ['push-sw.js'],
+        importScripts: ['push-sw.js']
       },
       manifest: {
         name: 'EasyFit',

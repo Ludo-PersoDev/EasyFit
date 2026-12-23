@@ -327,6 +327,7 @@ import MoveSession from '../components/MoveSession.vue'
 import InstallCard from '../components/InstallCard.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
+import { syncAppReminders } from '../lib/appReminders'
 import { suggestProgression } from '../lib/coach/progression'
 import { fetchLoads } from '../lib/coach/loads'
 import { averageSpeed, detectGpsActivity, formatPace, shouldTrackGps } from '../lib/gps'
@@ -1253,6 +1254,7 @@ const finishWorkout = async () => {
   if (!updateError) {
     isExecutionModalOpen.value = false
     fetchDashboardData()
+    syncAppReminders()
   }
 }
 
@@ -1286,6 +1288,7 @@ const deleteWorkout = async (deleteAllFuture) => {
     isDeleteModalOpen.value = false
     workoutToDelete.value = null
     fetchDashboardData()
+    syncAppReminders()
   }
 }
 

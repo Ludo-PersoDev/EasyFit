@@ -178,6 +178,7 @@ import ProgramPlanner from '../components/ProgramPlanner.vue'
 import WorkoutCard from '../components/WorkoutCard.vue'
 import { deleteProgram, groupByProgram } from '../lib/programs'
 import { byDate, formatDay, localToday } from '../lib/schedule'
+import { syncAppReminders } from '../lib/appReminders'
 
 const groups = ref([])
 const standalone = ref([])
@@ -211,6 +212,8 @@ const isAiModalOpen = ref(false)
 
 const fetchWorkouts = async () => {
   loading.value = true
+  // Appelé aussi après une suppression, qui retire des séances du planning
+  syncAppReminders()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
 

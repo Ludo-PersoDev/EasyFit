@@ -4,5 +4,11 @@
   "webDir": "dist",
   "android": {
     "useLegacyBridge": true
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_notification",
+      "iconColor": "#4338CA"
+    }
   }
 }

@@ -5,9 +5,13 @@ import '@fontsource-variable/outfit'
 import './style.css'
 import { watchInstallPrompt } from './lib/install'
 import { setUpSystemBars } from './lib/systemBars'
+import { watchAppReminders } from './lib/appReminders'
+import { refreshWebPush } from './lib/webPush'
 
 watchInstallPrompt()
 setUpSystemBars()
+watchAppReminders()
+refreshWebPush()
 
 const app = createApp(App)
 app.use(router)

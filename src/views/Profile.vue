@@ -106,6 +106,8 @@
         </div>
       </section>
 
+      <ReminderSettings />
+
       <section class="space-y-6">
         <fieldset>
           <legend class="text-2xl font-semibold">Lieux d'entraînement</legend>
@@ -165,6 +167,7 @@ import ChoiceCard from '../components/ChoiceCard.vue'
 import InjuryEditor from '../components/InjuryEditor.vue'
 import InstallCard from '../components/InstallCard.vue'
 import MaxLoadFields from '../components/MaxLoadFields.vue'
+import ReminderSettings from '../components/ReminderSettings.vue'
 import { TRAINING_LOCATIONS, cleanMaxLoads, equipmentOptionsFor, loadableEquipmentFor } from '../lib/coach/equipment'
 import { Line } from 'vue-chartjs'
 import {

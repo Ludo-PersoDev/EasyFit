@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Rappels de séance à l'heure : sans elle, Android peut les décaler d'une heure -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
     <!-- Voix des annonces -->

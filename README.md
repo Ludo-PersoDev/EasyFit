@@ -31,3 +31,12 @@ cd android
 ```
 
 4. Renommer `android/app/build/outputs/apk/release/app-release.apk` en `EasyFit.apk` et le joindre à une nouvelle version (Release) GitHub. Le bouton de téléchargement du site pointe vers la dernière.
+
+## Rappels de séance
+
+Un seul appareil reçoit les rappels, celui où ils ont été activés en dernier (table `reminder_settings`).
+
+- **App Android** : notifications programmées sur le téléphone (`src/lib/appReminders.js`). Appeler `syncAppReminders()` après toute modification du planning.
+- **Site (PWA)** : push web. Une tâche planifiée de la base appelle la fonction `send-reminders` quand un rappel est dû.
+
+La fonction se déploie sans vérification de JWT. Elle crée les clés VAPID à son premier appel et les garde dans Vault. La clé publique est aussi dans `src/lib/webPush.js` : si la paire change, chaque navigateur doit réactiver ses rappels.
