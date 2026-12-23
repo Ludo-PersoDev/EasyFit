@@ -1,107 +1,86 @@
 <template>
-  <div class="min-h-screen bg-gray-50 p-4 sm:p-8 flex flex-col items-center">
-    <div class="w-full max-w-3xl lg:max-w-5xl space-y-6">
-      
-      <!-- En-tête Desktop repensé avec le bouton IA -->
-      <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-6 rounded-2xl shadow-sm border border-gray-200 gap-4">
-        <div>
-          <h2 class="text-xl lg:text-2xl font-bold text-gray-800">📋 Mes Programmes et Séances</h2>
-          <p class="text-xs lg:text-sm text-gray-500 mt-1">Choisissez une séance pour la planifier, la modifier ou en créer une nouvelle.</p>
-        </div>
-        <div class="flex items-center gap-3 w-full sm:w-auto justify-end flex-wrap">
-          <router-link to="/dashboard" class="text-xs lg:text-sm font-bold text-gray-600 hover:text-gray-800 px-4 py-2.5 bg-gray-100 hover:bg-gray-200 rounded-xl transition">
-            ← Retour
-          </router-link>
-          
-          <!-- Bouton pour déclencher la modale IA -->
-          <button 
-            @click="isAiModalOpen = true" 
-            class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-4 py-2.5 rounded-xl text-xs lg:text-sm shadow-md transition active:scale-95"
-          >
-            ✨ Générer un programme
-          </button>
+  <div class="min-h-dvh px-4 pt-6 sm:px-8 sm:pt-10">
+    <div class="w-full max-w-5xl mx-auto space-y-5">
 
-          <router-link to="/workout" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs lg:text-sm shadow-md transition active:scale-95">
-            + Créer une séance
-          </router-link>
-        </div>
+      <header class="flex flex-wrap items-center gap-3">
+        <h1 class="flex-1 text-[28px] min-[380px]:text-[32px] sm:text-4xl whitespace-nowrap font-semibold tracking-tight leading-tight">Mes séances</h1>
+        <router-link to="/workout" class="btn-soft !px-5">
+          <AppIcon name="plus" />
+          Créer
+        </router-link>
+        <button @click="isAiModalOpen = true" class="btn-mint w-full sm:w-auto min-h-[54px] text-lg">
+          Générer un programme
+        </button>
+      </header>
+
+      <div v-if="loading" class="text-center py-16 text-ink-soft">
+        Chargement de tes séances...
       </div>
 
-      <!-- Liste des modèles de séances en Grille sur PC -->
-      <div>
-        <div v-if="loading" class="text-center py-12 text-gray-400 text-sm">
-          Chargement de vos séances...
-        </div>
+      <div v-else-if="errorMsg" class="p-6 rounded-3xl bg-red-50 text-red-700">
+        {{ errorMsg }}
+      </div>
 
-        <div v-else-if="errorMsg" class="text-center py-12 bg-white rounded-2xl border border-red-200 text-red-600 text-sm">
-          {{ errorMsg }}
-        </div>
+      <div v-else-if="groups.length === 0 && standalone.length === 0" class="py-14 px-6 rounded-[30px] bg-brand-soft text-center">
+        <AppIcon name="lift" class="!w-16 !h-16 mx-auto text-brand" />
+        <p class="mt-3 text-xl font-semibold">Aucune séance pour le moment</p>
+        <p class="mt-1 text-ink-soft">Génère un programme adapté à ton profil, ou crée ta première séance.</p>
+      </div>
 
-        <div v-else-if="groups.length === 0 && standalone.length === 0" class="text-center py-12 bg-white rounded-2xl border border-gray-200 shadow-sm">
-          <p class="text-gray-400 text-sm mb-3">Aucune séance enregistrée pour le moment.</p>
-          <router-link to="/workout" class="text-indigo-600 font-bold text-xs hover:underline">
-            Créer votre premier modèle de séance →
-          </router-link>
-        </div>
-
-        <div v-else class="space-y-6">
-          <!-- Un bloc repliable par programme -->
-          <details
-            v-for="program in groups"
-            :key="program.id"
-            open
-            class="program bg-purple-50/60 rounded-2xl border border-purple-200 shadow-sm"
-          >
-            <summary class="flex items-center gap-3 p-4 sm:p-5 cursor-pointer list-none">
-              <span class="chevron text-purple-500 text-xs transition-transform">▶</span>
-              <div class="flex-1 min-w-0">
-                <h3 class="font-bold text-base lg:text-lg text-gray-800">{{ program.title }}</h3>
-                <p class="text-xs text-gray-500 mt-0.5">{{ sessionsLabel(program.workouts.length) }}</p>
-              </div>
-              <button
-                type="button"
-                :aria-label="`Supprimer ${program.title}`"
-                @click.prevent="programToDelete = program"
-                class="bg-white hover:bg-red-50 text-red-600 font-bold px-3 py-2 rounded-xl text-xs transition border border-red-200 active:scale-95"
-              >
-                🗑️
-              </button>
-            </summary>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 pb-4 sm:px-5 sm:pb-5">
-              <WorkoutCard
-                v-for="workout in program.workouts"
-                :key="workout.id"
-                :workout="workout"
-                @delete="confirmDeleteWorkout"
-                @schedule="openModal"
-              />
+      <div v-else class="space-y-5">
+        <!-- Un bloc repliable par programme -->
+        <details v-for="program in groups" :key="program.id" open class="program rounded-[30px] bg-brand text-white">
+          <summary class="flex items-center gap-2 p-5 pr-3 cursor-pointer list-none rounded-[30px]">
+            <div class="flex-1 min-w-0">
+              <h2 class="text-2xl font-semibold leading-tight">{{ program.title }}</h2>
+              <p class="mt-1 text-brand-muted">{{ sessionsLabel(program.workouts.length) }}</p>
             </div>
-          </details>
+            <button
+              type="button"
+              :aria-label="`Supprimer ${program.title}`"
+              title="Supprimer le programme"
+              @click.prevent="programToDelete = program"
+              class="btn-icon hover:bg-white/15"
+            >
+              <AppIcon name="trash" />
+            </button>
+            <AppIcon name="chevron" class="chevron transition-transform" />
+          </summary>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 px-3 pb-3">
+            <WorkoutCard
+              v-for="(workout, index) in program.workouts"
+              :key="workout.id"
+              :workout="workout"
+              :position="index + 1"
+              @delete="confirmDeleteWorkout"
+              @schedule="openModal"
+            />
+          </div>
+        </details>
 
-          <!-- Séances créées à la main ou détachées de leur programme -->
-          <section v-if="standalone.length > 0" class="space-y-3">
-            <h3 v-if="groups.length > 0" class="font-bold text-sm text-gray-500 px-1">Séances hors programme</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <WorkoutCard
-                v-for="workout in standalone"
-                :key="workout.id"
-                :workout="workout"
-                @delete="confirmDeleteWorkout"
-                @schedule="openModal"
-              />
-            </div>
-          </section>
-        </div>
+        <!-- Séances créées à la main ou détachées de leur programme -->
+        <section v-if="standalone.length > 0" class="space-y-3">
+          <h2 v-if="groups.length > 0" class="pt-2 text-xl font-semibold">Séances hors programme</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <WorkoutCard
+              v-for="workout in standalone"
+              :key="workout.id"
+              :workout="workout"
+              @delete="confirmDeleteWorkout"
+              @schedule="openModal"
+            />
+          </div>
+        </section>
       </div>
 
     </div>
 
     <!-- Modale de suppression d'un programme -->
-    <div v-if="programToDelete" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
-        <h3 class="font-bold text-base text-gray-800">Supprimer le programme</h3>
-        <p class="text-xs text-gray-500">
-          Que faire des séances de <span class="font-bold text-gray-700">"{{ programToDelete.title }}"</span> ?
+    <div v-if="programToDelete" class="overlay">
+      <div class="sheet sm:max-w-md space-y-4">
+        <h3 class="text-2xl font-semibold">Supprimer le programme</h3>
+        <p class="text-ink-soft">
+          Que faire des séances de <span class="font-semibold text-ink">"{{ programToDelete.title }}"</span> ?
           Les supprimer retire aussi leurs dates à venir du planning. Tes progrès déjà enregistrés sont conservés.
         </p>
 
@@ -109,21 +88,21 @@
           <button 
             @click="removeProgram(false)" 
             :disabled="deletingProgram"
-            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition disabled:opacity-50"
+            class="btn-primary w-full"
           >
             Garder les séances
           </button>
           <button 
             @click="removeProgram(true)" 
             :disabled="deletingProgram"
-            class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-xs transition disabled:opacity-50"
+            class="btn-danger w-full"
           >
             Supprimer aussi les séances
           </button>
           <button 
             @click="programToDelete = null" 
             :disabled="deletingProgram"
-            class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition"
+            class="btn-soft w-full"
           >
             Annuler
           </button>
@@ -132,23 +111,23 @@
     </div>
 
     <!-- Modale de confirmation de suppression -->
-    <div v-if="isDeleteModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
-        <h3 class="font-bold text-base text-gray-800">Supprimer le modèle</h3>
-        <p class="text-xs text-gray-500">
-          Voulez-vous vraiment supprimer le modèle de séance <span class="font-bold text-gray-700">"{{ workoutToDelete?.title }}"</span> ? Ses dates à venir seront retirées du planning. Tes progrès déjà enregistrés sont conservés.
+    <div v-if="isDeleteModalOpen" class="overlay">
+      <div class="sheet sm:max-w-md space-y-4">
+        <h3 class="text-2xl font-semibold">Supprimer le modèle</h3>
+        <p class="text-ink-soft">
+          Voulez-vous vraiment supprimer le modèle de séance <span class="font-semibold text-ink">"{{ workoutToDelete?.title }}"</span> ? Ses dates à venir seront retirées du planning. Tes progrès déjà enregistrés sont conservés.
         </p>
 
         <div class="space-y-2 pt-2">
           <button 
             @click="deleteWorkout" 
-            class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 rounded-xl text-xs transition"
+            class="btn-danger w-full"
           >
             Oui, supprimer définitivement
           </button>
           <button 
             @click="isDeleteModalOpen = false" 
-            class="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition"
+            class="btn-soft w-full"
           >
             Annuler
           </button>
@@ -157,13 +136,14 @@
     </div>
 
     <!-- Modale de planification classique -->
-    <div v-if="isModalOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl relative overflow-hidden">
+    <div v-if="isModalOpen" class="overlay">
+      <div class="sheet">
         <button 
           @click="isModalOpen = false" 
-          class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 font-bold text-lg w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 z-10"
+          aria-label="Fermer"
+          class="btn-icon absolute top-4 right-4 bg-brand-soft text-brand"
         >
-          ✕
+          <AppIcon name="close" />
         </button>
         <ScheduleForm :workoutId="selectedWorkoutId" @scheduled="isModalOpen = false" />
       </div>
@@ -184,6 +164,7 @@ import { ref, onMounted } from 'vue'
 import { supabase } from '../lib/supabase'
 import ScheduleForm from '../components/ScheduleForm.vue'
 import AiWorkoutModal from '../components/AiWorkoutModal.vue'
+import AppIcon from '../components/AppIcon.vue'
 import WorkoutCard from '../components/WorkoutCard.vue'
 import { deleteProgram, groupByProgram } from '../lib/programs'
 
@@ -277,6 +258,6 @@ onMounted(() => {
 }
 
 .program[open] .chevron {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
 }
 </style>

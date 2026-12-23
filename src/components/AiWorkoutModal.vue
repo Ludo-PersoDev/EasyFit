@@ -1,53 +1,56 @@
 <template>
-  <div v-if="isOpen" class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 relative space-y-5">
+  <div v-if="isOpen" class="overlay">
+    <div class="sheet space-y-6">
       
       <!-- Bouton fermer -->
       <button 
         @click="$emit('close')" 
-        class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 font-bold text-lg w-8 h-8 flex items-center justify-center rounded-full bg-gray-100"
+        aria-label="Fermer"
+        class="btn-icon absolute top-4 right-4 bg-brand-soft text-brand"
       >
-        ✕
+        <AppIcon name="close" />
       </button>
 
-      <div>
-        <h3 class="text-lg font-bold text-gray-800">✨ Générateur de programme</h3>
-        <p class="text-xs text-gray-500 mt-1">Le coach conçoit tes séances à partir de ton profil, de ton matériel et de ta base d'exercices.</p>
+      <div class="!mt-0">
+        <h3 class="pr-14 text-2xl font-semibold leading-tight">Générer un programme</h3>
+        <p class="mt-2 text-ink-soft">Le coach conçoit tes séances à partir de ton profil, de ton matériel et de ta base d'exercices.</p>
       </div>
 
       <!-- Formulaire de configuration de la génération -->
       <div class="space-y-4">
         <!-- Type de séance -->
         <div>
-          <label class="block text-xs font-bold text-gray-700 mb-1">Orientation / Type de séance</label>
-          <select 
+          <label for="session-type" class="label">Orientation / Type de séance</label>
+          <select
+            id="session-type"
             v-model="sessionType" 
-            class="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs font-bold text-gray-800 bg-white focus:ring-2 focus:ring-purple-500 outline-none"
+            class="field"
           >
-            <option value="MIXED">🔄 Mixte / Selon l'objectif du profil</option>
-            <option value="HYPERTROPHY">💪 Hypertrophie (Volume & Prise de muscle)</option>
-            <option value="PURE_STRENGTH">🏋️‍♂️ Force pure (Charges lourdes & Neuro)</option>
-            <option value="RUNNING_CARDIO">🏃‍♂️ Course à pied & Cardio / Endurance</option>
-            <option value="MOBILITY">🧘‍♂️ Mobilité, Étirements & Récupération</option>
-            <option value="HIIT">⚡ HIIT / Circuit training dynamique</option>
+            <option value="MIXED">Mixte / Selon l'objectif du profil</option>
+            <option value="HYPERTROPHY">Hypertrophie (Volume & Prise de muscle)</option>
+            <option value="PURE_STRENGTH">Force pure (Charges lourdes & Neuro)</option>
+            <option value="RUNNING_CARDIO">Course à pied & Cardio / Endurance</option>
+            <option value="MOBILITY">Mobilité, Étirements & Récupération</option>
+            <option value="HIIT">HIIT / Circuit training dynamique</option>
           </select>
         </div>
 
         <!-- Nombre de séances (Curseur de 1 à 7) -->
         <div>
           <div class="flex justify-between items-center mb-1">
-            <label class="block text-xs font-bold text-gray-700">Nombre de séances à générer</label>
-            <span class="text-xs font-bold text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md">{{ sessionsCount }} séance(s)</span>
+            <label for="sessions-count" class="label !mb-0">Nombre de séances à générer</label>
+            <span class="text-lg font-semibold text-brand">{{ sessionsCount }} {{ sessionsCount > 1 ? 'séances' : 'séance' }}</span>
           </div>
           <input 
+            id="sessions-count"
             type="range" 
             v-model.number="sessionsCount" 
             min="1" 
             max="7" 
             step="1"
-            class="w-full accent-purple-600 cursor-pointer"
+            class="w-full h-11 accent-brand cursor-pointer"
           />
-          <div class="flex justify-between text-[10px] text-gray-400 px-1 mt-0.5">
+          <div class="flex justify-between text-sm text-ink-soft px-1">
             <span>1</span>
             <span>3</span>
             <span>5</span>
@@ -57,26 +60,27 @@
 
         <!-- Durée estimée par séance (Intervalles sélectionnables) -->
         <div>
-          <label class="block text-xs font-bold text-gray-700 mb-1">Durée estimée par séance</label>
+          <p class="label">Durée estimée par séance (minutes)</p>
           <div class="grid grid-cols-5 gap-1.5">
             <button 
               v-for="duration in durationOptions" 
               :key="duration"
+              :aria-pressed="sessionDuration === duration"
               type="button"
               @click="sessionDuration = duration"
               :class="[
-                'py-2 text-xs font-bold rounded-xl border transition',
+                'min-h-[48px] font-semibold rounded-2xl transition',
                 sessionDuration === duration 
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-sm' 
-                  : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                  ? 'bg-brand text-white' 
+                  : 'bg-brand-soft text-brand hover:bg-brand-muted'
               ]"
             >
-              {{ duration }}m
+              {{ duration }}
             </button>
           </div>
         </div>
 
-        <div v-if="errorMsg" class="p-3 bg-red-50 text-red-600 text-xs rounded-xl">
+        <div v-if="errorMsg" class="p-4 bg-red-50 text-red-700 rounded-2xl">
           {{ errorMsg }}
         </div>
       </div>
@@ -85,14 +89,14 @@
       <div class="flex gap-2 pt-2">
         <button 
           @click="$emit('close')" 
-          class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-xl text-xs transition"
+          class="btn-soft flex-1"
           :disabled="loading"
         >
           Annuler
         </button>
         <button 
           @click="generateAndSaveWorkouts" 
-          class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-2 shadow-md disabled:opacity-50"
+          class="btn-primary flex-1"
           :disabled="loading"
         >
           <span v-if="loading" class="animate-spin w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span>
@@ -107,6 +111,7 @@
 <script setup>
 import { ref } from 'vue'
 import { supabase } from '../lib/supabase'
+import AppIcon from './AppIcon.vue'
 import { generatePrograms } from '../lib/coach/programGenerator'
 import { programTitle, saveProgram } from '../lib/programs'
 

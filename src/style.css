@@ -2,6 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-gray-50 text-gray-900;
+@layer base {
+  body {
+    @apply bg-white text-ink font-sans antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-4 ring-brand-light/50;
+  }
+}
+
+/* Éléments communs du style « Élan » */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full font-semibold text-base text-center transition active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-primary {
+    @apply btn bg-brand hover:bg-brand-dark text-white;
+  }
+  .btn-mint {
+    @apply btn bg-mint hover:bg-mint-dark text-ink;
+  }
+  .btn-soft {
+    @apply btn bg-brand-soft hover:bg-brand-muted text-brand;
+  }
+  .btn-danger {
+    @apply btn bg-red-600 hover:bg-red-700 text-white;
+  }
+  .btn-icon {
+    @apply inline-flex items-center justify-center w-12 h-12 shrink-0 rounded-full transition active:scale-95 cursor-pointer;
+  }
+  .label {
+    @apply block text-sm font-medium text-ink-soft mb-1.5;
+  }
+  .field {
+    @apply w-full min-h-[52px] px-4 rounded-2xl border-2 border-transparent bg-brand-soft text-base font-medium text-ink placeholder:text-ink-soft placeholder:font-normal outline-none transition focus:border-brand;
+  }
+  .overlay {
+    @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-ink/60;
+  }
+  .sheet {
+    @apply relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-t-[32px] sm:rounded-[32px] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))];
+  }
 }

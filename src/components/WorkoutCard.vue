@@ -1,37 +1,41 @@
 <template>
-  <div class="bg-white p-5 rounded-2xl border border-gray-200 flex flex-col justify-between shadow-sm hover:border-indigo-300 hover:shadow-md transition group">
-    <div class="mb-4">
-      <h4 class="font-bold text-base lg:text-lg text-gray-800 group-hover:text-indigo-600 transition">{{ workout.title }}</h4>
-      <p class="text-xs text-gray-400 mt-1">Modèle d'entraînement prêt à être planifié</p>
+  <article class="flex flex-col gap-4 p-4 rounded-3xl" :class="inProgram ? 'bg-white/10 text-white' : 'bg-brand-soft text-ink'">
+    <div class="flex items-center gap-3">
+      <span
+        v-if="inProgram"
+        class="w-11 h-11 shrink-0 rounded-full bg-white text-brand flex items-center justify-center text-xl font-semibold"
+        aria-hidden="true"
+      >{{ position }}</span>
+      <h4 class="flex-1 min-w-0 text-lg font-semibold leading-tight break-words">{{ workout.title }}</h4>
     </div>
 
-    <div class="flex items-center gap-2 justify-end pt-3 border-t border-gray-100 flex-wrap">
-      <router-link 
-        :to="`/workout?id=${workout.id}`" 
-        class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold px-3.5 py-2 rounded-xl text-xs transition border border-gray-200 active:scale-95"
-      >
-        ✏️ Modifier
-      </router-link>
-      <button 
-        @click="$emit('delete', workout)" 
-        class="bg-red-50 hover:bg-red-100 text-red-600 font-bold px-3.5 py-2 rounded-xl text-xs transition border border-red-200 active:scale-95"
-      >
-        🗑️ Supprimer
+    <div class="flex items-center gap-2 mt-auto">
+      <button @click="$emit('schedule', workout.id)" class="flex-1" :class="inProgram ? 'btn bg-white hover:bg-brand-soft text-brand' : 'btn-primary'">
+        <AppIcon name="calendar" class="!w-5 !h-5" />
+        Planifier
       </button>
-      <button 
-        @click="$emit('schedule', workout.id)" 
-        class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-4 py-2 rounded-xl text-xs transition border border-indigo-200 active:scale-95"
-      >
-        📅 Planifier
+      <router-link :to="`/workout?id=${workout.id}`" :aria-label="`Modifier ${workout.title}`" title="Modifier" class="btn-icon" :class="iconClass">
+        <AppIcon name="edit" />
+      </router-link>
+      <button @click="$emit('delete', workout)" :aria-label="`Supprimer ${workout.title}`" title="Supprimer" class="btn-icon" :class="iconClass">
+        <AppIcon name="trash" />
       </button>
     </div>
-  </div>
+  </article>
 </template>
 
 <script setup>
-defineProps({
-  workout: { type: Object, required: true }
+import { computed } from 'vue'
+import AppIcon from './AppIcon.vue'
+
+const props = defineProps({
+  workout: { type: Object, required: true },
+  // Rang dans le programme (à partir de 1), absent pour une séance hors programme
+  position: { type: Number, default: null }
 })
 
 defineEmits(['delete', 'schedule'])
+
+const inProgram = computed(() => props.position !== null)
+const iconClass = computed(() => inProgram.value ? 'hover:bg-white/15 text-white' : 'hover:bg-brand-muted text-brand')
 </script>

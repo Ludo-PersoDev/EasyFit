@@ -10,11 +10,11 @@ import Profile from '../views/Profile.vue'
 const routes = [
   { path: '/', component: Auth },
   { path: '/onboarding', component: Onboarding },
-  { path: '/dashboard', component: Dashboard },
+  { path: '/dashboard', component: Dashboard, meta: { tabs: true } },
   { path: '/workout', component: WorkoutLogger },
-  { path: '/workoutlist', component: WorkoutList },
-  { path: '/Progress', component: Progress },
-  { path: '/profile', component: Profile }
+  { path: '/workoutlist', component: WorkoutList, meta: { tabs: true } },
+  { path: '/Progress', component: Progress, meta: { tabs: true } },
+  { path: '/profile', component: Profile, meta: { tabs: true } }
 ]
 
 const router = createRouter({

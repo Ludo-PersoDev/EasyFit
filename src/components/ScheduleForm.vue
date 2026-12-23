@@ -1,18 +1,19 @@
 <template>
-  <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 max-w-lg mx-auto space-y-5">
-    <h3 class="font-bold text-lg text-gray-800">📅 Planifier une séance</h3>
+  <div class="space-y-6">
+    <h3 class="pr-14 text-2xl font-semibold">Planifier une séance</h3>
 
     <!-- Choix des jours de la semaine (sélection multiple) -->
     <div>
-      <label class="text-xs text-gray-500 font-bold uppercase block mb-2">Jours de la semaine</label>
-      <div class="grid grid-cols-4 gap-2">
+      <p class="label">Jours de la semaine</p>
+      <div class="flex flex-wrap gap-2">
         <button 
           v-for="day in weekDays" 
-          :key="day.id" 
+          :key="day.id"
+          :aria-pressed="selectedDays.includes(day.id)" 
           @click="toggleDay(day.id)"
           type="button"
-          :class="selectedDays.includes(day.id) ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'"
-          class="py-2.5 px-2 rounded-xl text-xs font-bold border transition text-center"
+          :class="selectedDays.includes(day.id) ? 'bg-brand text-white' : 'bg-brand-soft text-brand hover:bg-brand-muted'"
+          class="min-h-[48px] px-4 rounded-2xl font-semibold transition text-center"
         >
           {{ day.label }}
         </button>
@@ -21,25 +22,25 @@
 
     <!-- Choix de la date de départ (calendrier) -->
     <div>
-      <label class="text-xs text-gray-500 font-bold uppercase block mb-2">Date de début</label>
-      <input v-model="startDate" type="date" class="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl text-sm outline-none focus:border-indigo-500 shadow-inner" />
+      <label for="start-date" class="label">Date de début</label>
+      <input id="start-date" v-model="startDate" type="date" class="field" />
     </div>
 
     <!-- Choix du nombre de semaines (cycle) -->
     <div>
       <div class="flex justify-between items-center mb-1">
-        <label class="text-xs text-gray-500 font-bold uppercase">Nombre de semaines (cycle)</label>
-        <span class="text-xs font-extrabold text-indigo-600">{{ weeksCount }} semaines</span>
+        <label for="weeks-count" class="label !mb-0">Nombre de semaines (cycle)</label>
+        <span class="text-lg font-semibold text-brand">{{ weeksCount }} semaines</span>
       </div>
-      <input v-model.number="weeksCount" type="range" min="1" max="12" class="w-full accent-indigo-600 cursor-pointer" />
-      <div class="flex justify-between text-xs text-gray-400 mt-1">
+      <input id="weeks-count" v-model.number="weeksCount" type="range" min="1" max="12" class="w-full h-11 accent-brand cursor-pointer" />
+      <div class="flex justify-between text-sm text-ink-soft">
         <span>1 sem.</span>
         <span>6 sem.</span>
         <span>12 sem.</span>
       </div>
     </div>
 
-    <button @click="handleSchedule" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl shadow-lg active:scale-95 transition">
+    <button @click="handleSchedule" class="btn-primary w-full min-h-[56px] text-lg">
       Générer le planning
     </button>
   </div>
