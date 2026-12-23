@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const gradle = readFileSync(new URL('./android/app/build.gradle', import.meta.url), 'utf8')
+const appVersion = gradle.match(/versionName "(.+)"/)[1]
+
 export default defineConfig(({ mode }) => ({
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [
     vue(),
     VitePWA({

@@ -12,6 +12,7 @@
     <div v-else class="max-w-3xl mx-auto px-4 sm:px-8 pt-8 space-y-10">
 
       <InstallCard />
+      <UpdateCard />
 
       <section>
         <h2 class="text-2xl font-semibold mb-4">Informations</h2>
@@ -166,6 +167,7 @@ import { useRouter } from 'vue-router'
 import ChoiceCard from '../components/ChoiceCard.vue'
 import InjuryEditor from '../components/InjuryEditor.vue'
 import InstallCard from '../components/InstallCard.vue'
+import UpdateCard from '../components/UpdateCard.vue'
 import MaxLoadFields from '../components/MaxLoadFields.vue'
 import ReminderSettings from '../components/ReminderSettings.vue'
 import { TRAINING_LOCATIONS, cleanMaxLoads, equipmentOptionsFor, loadableEquipmentFor } from '../lib/coach/equipment'

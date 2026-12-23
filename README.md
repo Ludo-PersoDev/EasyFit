@@ -30,7 +30,7 @@ cd android
 ./gradlew assembleRelease
 ```
 
-4. Renommer `android/app/build/outputs/apk/release/app-release.apk` en `EasyFit.apk` et le joindre à une nouvelle version (Release) GitHub. Le bouton de téléchargement du site pointe vers la dernière.
+4. Renommer `android/app/build/outputs/apk/release/app-release.apk` en `EasyFit.apk` et le joindre à une nouvelle version (Release) GitHub. Le bouton de téléchargement du site pointe vers la dernière. L'étiquette doit être `v` suivi du `versionName` (par exemple `v1.2`) : les apps déjà installées la comparent à leur version pour proposer la mise à jour.
 
 ## Rappels de séance
 

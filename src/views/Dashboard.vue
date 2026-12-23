@@ -12,6 +12,7 @@
       <div class="relative -mt-8 sm:mt-6 lg:mt-0 bg-white rounded-t-[32px] sm:rounded-none px-4 sm:px-0 pt-6 sm:pt-0 pb-6 min-h-[50dvh] space-y-6">
 
         <InstallCard dismissible />
+        <UpdateCard dismissible />
 
         <!-- Semaine -->
         <section>
@@ -359,6 +360,7 @@ import ExerciseSummary from '../components/ExerciseSummary.vue'
 import MissedSessions from '../components/MissedSessions.vue'
 import MoveSession from '../components/MoveSession.vue'
 import InstallCard from '../components/InstallCard.vue'
+import UpdateCard from '../components/UpdateCard.vue'
 import WeekRing from '../components/WeekRing.vue'
 import { supabase } from '../lib/supabase'
 import { syncAppReminders } from '../lib/appReminders'
